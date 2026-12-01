@@ -62,8 +62,13 @@ function Editor({ regs, rule }: { regs: S['RegistryChoice'][]; rule?: S['Rule'] 
   const body = useMemo(() => ({ registryId, repository: repository.trim(), repositoryRegex: regex, filter }), [registryId, repository, regex, filter])
   const key = useDebounced(JSON.stringify(body), 500)
   const ready = !!body.registryId && !!body.repository
+  // A preview makes the builder list the tags upstream, so there is none while a
+  // repository is being typed. Working on the tags asks for it, for this source only.
+  const source = JSON.stringify([registryId, body.repository, regex])
+  const [wanted, setWanted] = useState(rule ? source : '')
+  const armed = wanted === source
   const preview = useQuery({
-    queryKey: ['p', pid, 'preview', key], enabled: ready && key === JSON.stringify(body), retry: false, placeholderData: (d) => d,
+    queryKey: ['p', pid, 'preview', key], enabled: ready && armed && key === JSON.stringify(body), retry: false, placeholderData: (d) => d,
     refetchInterval: (q) => (q.state.data?.refreshing ? 1500 : false), queryFn: () => call(api.POST('/projects/{projectId}/rules/preview', { params: { path: { projectId: pid } }, body: JSON.parse(key) as S['PreviewRequest'] })),
   })
   const where = useDebounced(JSON.stringify([registryId, body.repository]), 400)
@@ -74,9 +79,9 @@ function Editor({ regs, rule }: { regs: S['RegistryChoice'][]; rule?: S['Rule'] 
   useEffect(() => { if (preset !== 'custom' && proposal.data) setCron(proposal.data.cron) }, [preset, proposal.data])
   const cronText = useDebounced(cron.trim(), 400)
   const described = useQuery({ queryKey: ['p', pid, 'cron', cronText], enabled: !!cronText, retry: false, queryFn: () => call(api.GET('/projects/{projectId}/schedule/description', { params: { path: { projectId: pid }, query: { cron: cronText } } })) })
-  const refresh = async () => { try { await call(api.GET('/projects/{projectId}/registries/{registryId}/tags', { params: { path: { projectId: pid, registryId }, query: { repository: body.repository, refresh: true } } })); await preview.refetch() } catch (e) { toast(message(e), true) } }
+  const refresh = async () => { setWanted(source); try { await call(api.GET('/projects/{projectId}/registries/{registryId}/tags', { params: { path: { projectId: pid, registryId }, query: { repository: body.repository, refresh: true } } })); await preview.refetch() } catch (e) { toast(message(e), true) } }
   // The preview must be about exactly what would be saved.
-  const p = preview.data && key === JSON.stringify(body) && !preview.isPlaceholderData ? preview.data : undefined
+  const p = armed && preview.data && key === JSON.stringify(body) && !preview.isPlaceholderData ? preview.data : undefined
   const none = p?.state === 'ok' && p.matchedCount === 0
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(undefined)
@@ -99,7 +104,7 @@ function Editor({ regs, rule }: { regs: S['RegistryChoice'][]; rule?: S['Rule'] 
             <Field label={regex ? 'Repository pattern' : reg?.type === 'helm' ? 'Chart name' : 'Repository'} required hint={regex ? 'RE2, matches whole names. The registry must be able to list its repositories.' : reg?.type === 'helm' ? 'For example ingress-nginx' : 'For example library/nginx, without a tag'}>{(a) => <Input {...a} className="font-mono" maxLength={512} autoCapitalize="none" spellCheck={false} value={repository} onChange={(e) => setRepo(e.target.value)} />}</Field>
             <Check label="Advanced: the repository is a regular expression" checked={regex} onChange={(e) => setRegex(e.target.checked)} />
           </Section>
-          <Section n={3} title="Tags">
+          <Section n={3} title="Tags" onFocus={() => setWanted(source)}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Include" hint="RE2, one per line. Empty includes every tag.">{(a) => <Textarea {...a} className="font-mono" spellCheck={false} value={include} onChange={(e) => setInclude(e.target.value)} />}</Field>
               <Field label="Exclude" hint="RE2, one per line">{(a) => <Textarea {...a} className="font-mono" spellCheck={false} value={exclude} onChange={(e) => setExclude(e.target.value)} />}</Field>
@@ -120,7 +125,7 @@ function Editor({ regs, rule }: { regs: S['RegistryChoice'][]; rule?: S['Rule'] 
           </Section>
         </div>
         <div className="space-y-5 xl:sticky xl:top-20">
-          <Preview p={p} busy={preview.isFetching} error={preview.error} ready={ready} refresh={refresh} />
+          <Preview p={p} busy={preview.isFetching} error={armed ? preview.error : null} ready={ready} armed={armed} refresh={refresh} />
           <FormError error={error} />
           {error instanceof ApiError && error.code === 'stale' && <Button variant="outline" onClick={() => qc.invalidateQueries({ queryKey: ['p', pid, 'rule'] })}>Load the current version</Button>}
           {none && p && <Alert tone="error">{p.tagCount ? 'The filter matches none of the cached tags, so the rule cannot be saved.' : 'The registry lists no tags for this name, so the rule cannot be saved.'}</Alert>}
@@ -131,16 +136,16 @@ function Editor({ regs, rule }: { regs: S['RegistryChoice'][]; rule?: S['Rule'] 
   )
 }
 
-function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
-  return <Card><CardHead title={<span className="flex items-center gap-3"><span className="grid size-6 place-items-center rounded-full bg-accent text-xs text-on-accent" aria-hidden>{n}</span>{title}</span>} /><div className="space-y-4 p-5">{children}</div></Card>
+function Section({ n, title, onFocus, children }: { n: number; title: string; onFocus?: () => void; children: ReactNode }) {
+  return <Card><CardHead title={<span className="flex items-center gap-3"><span className="grid size-6 place-items-center rounded-full bg-accent text-xs text-on-accent" aria-hidden>{n}</span>{title}</span>} /><div className="space-y-4 p-5" onFocus={onFocus}>{children}</div></Card>
 }
 
-function Preview({ p, busy, error, ready, refresh }: { p?: S['Preview']; busy: boolean; error: unknown; ready: boolean; refresh: () => void }) {
+function Preview({ p, busy, error, ready, armed, refresh }: { p?: S['Preview']; busy: boolean; error: unknown; ready: boolean; armed: boolean; refresh: () => void }) {
   const [tab, setTab] = useState<'matched' | 'excluded' | 'ignored'>('matched')
   return (
     <Card><CardHead title="Live preview" action={<Button size="sm" variant="ghost" disabled={!ready || p?.refreshing} onClick={refresh}><RefreshCw className={busy || p?.refreshing ? 'animate-spin' : ''} aria-hidden />Refresh tags</Button>} />
       <div className="space-y-4 p-5" aria-live="polite" aria-busy={busy}>
-        {!ready ? <p className="text-sm text-muted">Choose a registry and an image.</p> : error ? <Alert tone="error">{message(error)}</Alert> : !p ? <p className="text-sm text-muted">Evaluating…</p> : <>
+        {!ready ? <p className="text-sm text-muted">Choose a registry and an image.</p> : !armed ? <p className="text-sm text-muted">The tags are fetched when you start step 3.</p> : error ? <Alert tone="error">{message(error)}</Alert> : !p ? <p className="text-sm text-muted">Evaluating…</p> : <>
           <Facts items={[['Target', <Mono key="t" className="break-all">{p.target}</Mono>], ['Sign-in', word(p.auth)], ['Tags', String(p.tagCount)], ['Tag list', p.cachedAt ? <When key="c" at={p.cachedAt} /> : 'not cached']]} />
           {p.refreshing && <Alert>Fetching the tags…</Alert>}
           {p.state === 'uncached' && !p.refreshing && <Alert>The tags are not cached yet. The rule can be saved; they are resolved at the first run.</Alert>}
