@@ -407,7 +407,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 }
 
 const lockPlatformSettings = `-- name: LockPlatformSettings :one
-SELECT id, window_start, window_end, cache_quota_gb, cache_retention_days, ignore_copied_scores, unrated_medium, policy FROM platform_settings FOR UPDATE
+SELECT id, window_start, window_end, cache_quota_gb, cache_retention_days, ignore_copied_scores, unrated_medium, policy, sign_images FROM platform_settings FOR UPDATE
 `
 
 func (q *Queries) LockPlatformSettings(ctx context.Context) (PlatformSetting, error) {
@@ -422,6 +422,7 @@ func (q *Queries) LockPlatformSettings(ctx context.Context) (PlatformSetting, er
 		&i.IgnoreCopiedScores,
 		&i.UnratedMedium,
 		&i.Policy,
+		&i.SignImages,
 	)
 	return i, err
 }
@@ -455,7 +456,7 @@ func (q *Queries) LockProjectRule(ctx context.Context, arg LockProjectRuleParams
 }
 
 const platformSettings = `-- name: PlatformSettings :one
-SELECT id, window_start, window_end, cache_quota_gb, cache_retention_days, ignore_copied_scores, unrated_medium, policy FROM platform_settings
+SELECT id, window_start, window_end, cache_quota_gb, cache_retention_days, ignore_copied_scores, unrated_medium, policy, sign_images FROM platform_settings
 `
 
 func (q *Queries) PlatformSettings(ctx context.Context) (PlatformSetting, error) {
@@ -470,6 +471,7 @@ func (q *Queries) PlatformSettings(ctx context.Context) (PlatformSetting, error)
 		&i.IgnoreCopiedScores,
 		&i.UnratedMedium,
 		&i.Policy,
+		&i.SignImages,
 	)
 	return i, err
 }
@@ -688,6 +690,15 @@ type SetPullWindowParams struct {
 
 func (q *Queries) SetPullWindow(ctx context.Context, arg SetPullWindowParams) error {
 	_, err := q.db.Exec(ctx, setPullWindow, arg.WindowStart, arg.WindowEnd)
+	return err
+}
+
+const setSignImages = `-- name: SetSignImages :exec
+UPDATE platform_settings SET sign_images = $1
+`
+
+func (q *Queries) SetSignImages(ctx context.Context, signImages bool) error {
+	_, err := q.db.Exec(ctx, setSignImages, signImages)
 	return err
 }
 

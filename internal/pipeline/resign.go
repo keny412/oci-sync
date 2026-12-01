@@ -19,7 +19,12 @@ import (
 
 // Resign gives everything in the internal registry the active key's signature,
 // by digest and without a pull. Content it vouches for was signed by us before.
+// While signing is off nothing is signed, this included.
 func (p *Pipeline) Resign(ctx context.Context) error {
+	set, err := p.Store.PlatformSettings(ctx)
+	if err != nil || !set.SignImages {
+		return err
+	}
 	key, err := p.Store.ActiveSigningKey(ctx)
 	if db.IsNotFound(err) {
 		return nil
@@ -74,7 +79,7 @@ func (p *Pipeline) Resign(ctx context.Context) error {
 				return ctx.Err()
 			}
 			if errors.Is(err, errRotated) {
-				return nil // the next rotation's own job continues
+				return nil // the next rotation's own job continues, or that of turning signing on
 			}
 			if err != nil {
 				failed++
@@ -94,6 +99,9 @@ func (p *Pipeline) resign(ctx context.Context, r gen.Signature, key gen.SigningK
 	return p.Store.InTxRaw(ctx, func(_ pgx.Tx, q *gen.Queries) error {
 		if err := q.LockSigningShared(ctx); err != nil {
 			return err
+		}
+		if set, err := q.PlatformSettings(ctx); err != nil || !set.SignImages {
+			return errRotated
 		}
 		if k, err := q.ActiveSigningKey(ctx); err != nil || k.ID != key.ID {
 			return errRotated

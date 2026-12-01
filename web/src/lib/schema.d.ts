@@ -1065,6 +1065,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/signing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSigning"];
+        put: operations["setSigning"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/settings/registries": {
         parameters: {
             query?: never;
@@ -1590,6 +1606,10 @@ export interface components {
             maxParallelPulls: number;
             enabled: boolean;
         };
+        /** @description Whether what passes the gate is signed before it is pushed. If not, it is pushed without our signature. */
+        Signing: {
+            enabled: boolean;
+        };
         /** @description UTC, both ends included. It may wrap past midnight. A project's must lie inside the platform's. */
         PullWindow: {
             start: string;
@@ -2112,6 +2132,8 @@ export interface components {
             policy: components["schemas"]["Policy"];
             /** @description Whether a signing key is active */
             signing: boolean;
+            /** @description Whether images are signed at all */
+            signImages: boolean;
         };
         SearchResult: {
             /** @enum {string} */
@@ -4155,6 +4177,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PullWindow"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSigning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Signing"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setSigning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Signing"];
+            };
+        };
+        responses: {
+            /** @description Setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Signing"];
                 };
             };
             default: components["responses"]["Error"];

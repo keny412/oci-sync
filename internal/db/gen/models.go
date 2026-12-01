@@ -156,6 +156,7 @@ type PlatformSetting struct {
 	IgnoreCopiedScores bool
 	UnratedMedium      bool
 	Policy             []byte
+	SignImages         bool
 }
 
 type Project struct {

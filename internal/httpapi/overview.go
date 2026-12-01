@@ -132,12 +132,16 @@ func (s *server) GetPipeline(ctx context.Context, r oas.GetPipelineRequestObject
 	if err != nil {
 		return nil, err
 	}
+	platform, err := s.Store.PlatformSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	_, err = s.Store.ActiveSigningKey(ctx)
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err
 	}
 	return oas.GetPipeline200JSONResponse{Cache: oas.CacheSettings{QuotaGb: set.CacheQuotaGb, RetentionDays: set.CacheRetentionDays},
-		Policy: toPolicy(pol), Signing: err == nil}, nil
+		Policy: toPolicy(pol), Signing: err == nil, SignImages: platform.SignImages}, nil
 }
 
 // --- search

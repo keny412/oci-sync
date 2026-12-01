@@ -64,7 +64,7 @@ var expected = map[string][]string{
 	"listImages": view, "getImage": view, "getSBOM": view, "listPushes": view, "getDashboard": view, "getPipeline": view, "search": {"admin", "auditor", "riskmgr", "owner", "developer", "readonly", "nobody", "ownerToken"},
 	"listFeeds": {"admin"}, "updateFeed": {"admin"}, "refreshFeeds": {"admin"}, "getCache": {"admin"}, "updateCache": {"admin"}, "purgeCache": {"admin"},
 	"getFirewall": {"admin"}, "exportFirewall": {"admin"},
-	"getPullWindow": {"admin"}, "setPullWindow": {"admin"},
+	"getPullWindow": {"admin"}, "setPullWindow": {"admin"}, "getSigning": {"admin"}, "setSigning": {"admin"},
 	"startSigningTest": {"admin"}, "getSigningTest": {"admin"}, "listSigningKeys": {"admin"}, "createSigningKey": {"admin"}, "activateSigningKey": {"admin"}, "deleteSigningKey": {"admin"},
 	"startTrustTest": {"admin"}, "getTrustTest": {"admin"}, "listTrustPolicies": {"admin"}, "createTrustPolicy": {"admin"}, "updateTrustPolicy": {"admin"}, "deleteTrustPolicy": {"admin"}, "exportTrust": {"admin"},
 

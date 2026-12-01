@@ -1356,6 +1356,9 @@ type Pipeline struct {
 	Cache  CacheSettings `json:"cache"`
 	Policy Policy        `json:"policy"`
 
+	// SignImages Whether images are signed at all
+	SignImages bool `json:"signImages"`
+
 	// Signing Whether a signing key is active
 	Signing bool `json:"signing"`
 }
@@ -1842,6 +1845,11 @@ type SetNotificationsRequest struct {
 	Webhook *string `json:"webhook,omitempty"`
 }
 
+// Signing Whether what passes the gate is signed before it is pushed. If not, it is pushed without our signature.
+type Signing struct {
+	Enabled bool `json:"enabled"`
+}
+
 // SigningKey defines model for SigningKey.
 type SigningKey struct {
 	ActivatedAt *time.Time `json:"activatedAt,omitempty"`
@@ -2172,6 +2180,9 @@ type UpdateRegistryJSONRequestBody = UpdateRegistryRequest
 // StartRegistryTestJSONRequestBody defines body for StartRegistryTest for application/json ContentType.
 type StartRegistryTestJSONRequestBody = RegistryTestRequest
 
+// SetSigningJSONRequestBody defines body for SetSigning for application/json ContentType.
+type SetSigningJSONRequestBody = Signing
+
 // CreateSigningKeyJSONRequestBody defines body for CreateSigningKey for application/json ContentType.
 type CreateSigningKeyJSONRequestBody = CreateSigningKeyRequest
 
@@ -2324,6 +2335,12 @@ type ServerInterface interface {
 
 	// (PUT /platform/roles/{role}/{username})
 	GrantPlatformRole(w http.ResponseWriter, r *http.Request, role PlatformRole, username Username)
+
+	// (GET /platform/signing)
+	GetSigning(w http.ResponseWriter, r *http.Request)
+
+	// (PUT /platform/signing)
+	SetSigning(w http.ResponseWriter, r *http.Request)
 
 	// (GET /platform/signing-keys)
 	ListSigningKeys(w http.ResponseWriter, r *http.Request)
@@ -2684,6 +2701,16 @@ func (_ Unimplemented) RevokePlatformRole(w http.ResponseWriter, r *http.Request
 
 // (PUT /platform/roles/{role}/{username})
 func (_ Unimplemented) GrantPlatformRole(w http.ResponseWriter, r *http.Request, role PlatformRole, username Username) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /platform/signing)
+func (_ Unimplemented) GetSigning(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /platform/signing)
+func (_ Unimplemented) SetSigning(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3841,6 +3868,34 @@ func (siw *ServerInterfaceWrapper) GrantPlatformRole(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GrantPlatformRole(w, r, role, username)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSigning operation middleware
+func (siw *ServerInterfaceWrapper) GetSigning(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSigning(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetSigning operation middleware
+func (siw *ServerInterfaceWrapper) SetSigning(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetSigning(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6084,6 +6139,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/platform/pull-window", wrapper.SetPullWindow)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/platform/signing", wrapper.GetSigning)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/platform/signing", wrapper.SetSigning)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/projects/{projectId}/settings/registries", wrapper.ListRegistryChoices)
 	})
 	r.Group(func(r chi.Router) {
@@ -7386,6 +7447,83 @@ type GrantPlatformRoledefaultJSONResponse struct {
 }
 
 func (response GrantPlatformRoledefaultJSONResponse) VisitGrantPlatformRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSigningRequestObject struct {
+}
+
+type GetSigningResponseObject interface {
+	VisitGetSigningResponse(w http.ResponseWriter) error
+}
+
+type GetSigning200JSONResponse Signing
+
+func (response GetSigning200JSONResponse) VisitGetSigningResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSigningdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetSigningdefaultJSONResponse) VisitGetSigningResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSigningRequestObject struct {
+	Body *SetSigningJSONRequestBody
+}
+
+type SetSigningResponseObject interface {
+	VisitSetSigningResponse(w http.ResponseWriter) error
+}
+
+type SetSigning200JSONResponse Signing
+
+func (response SetSigning200JSONResponse) VisitSetSigningResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSigningdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetSigningdefaultJSONResponse) VisitSetSigningResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -9967,6 +10105,12 @@ type StrictServerInterface interface {
 	// (PUT /platform/roles/{role}/{username})
 	GrantPlatformRole(ctx context.Context, request GrantPlatformRoleRequestObject) (GrantPlatformRoleResponseObject, error)
 
+	// (GET /platform/signing)
+	GetSigning(ctx context.Context, request GetSigningRequestObject) (GetSigningResponseObject, error)
+
+	// (PUT /platform/signing)
+	SetSigning(ctx context.Context, request SetSigningRequestObject) (SetSigningResponseObject, error)
+
 	// (GET /platform/signing-keys)
 	ListSigningKeys(ctx context.Context, request ListSigningKeysRequestObject) (ListSigningKeysResponseObject, error)
 
@@ -11083,6 +11227,61 @@ func (sh *strictHandler) GrantPlatformRole(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GrantPlatformRoleResponseObject); ok {
 		if err := validResponse.VisitGrantPlatformRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSigning operation middleware
+func (sh *strictHandler) GetSigning(w http.ResponseWriter, r *http.Request) {
+	var request GetSigningRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSigning(ctx, request.(GetSigningRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSigning")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSigningResponseObject); ok {
+		if err := validResponse.VisitGetSigningResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetSigning operation middleware
+func (sh *strictHandler) SetSigning(w http.ResponseWriter, r *http.Request) {
+	var request SetSigningRequestObject
+
+	var body SetSigningJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetSigning(ctx, request.(SetSigningRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetSigning")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetSigningResponseObject); ok {
+		if err := validResponse.VisitSetSigningResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

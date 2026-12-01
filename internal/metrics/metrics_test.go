@@ -104,7 +104,7 @@ UPDATE vuln_feeds SET enabled = false WHERE name = 'kev';
 	got := gather(t, c)
 	for n, want := range map[string]float64{
 		"runs_open": 2, "run_oldest_open_seconds": 7200, "rules_overdue": 1, "runs_failed_day": 1, "tags{pushed}": 1, "tags{blocked}": 1, "pushed_tags": 2,
-		"risks_pending": 2, "risks_expiring": 2, "notifications_unsent": 1, "signing_key_active": 1,
+		"risks_pending": 2, "risks_expiring": 2, "notifications_unsent": 1, "signing_key_active": 1, "signing_enabled": 1,
 		"signing_key_expiry_seconds{active,active}": 864000, "signing_key_expiry_seconds{verify_only,verify_only}": 864000,
 		"feed_failing{osv}": 1, "feed_failing{nvd}": 0, "feed_enabled{osv}": 1, "feed_enabled{kev}": 0, "feed_age_seconds{osv}": 7200, "feed_max_age_seconds{osv}": 172800,
 	} {
@@ -118,6 +118,12 @@ UPDATE vuln_feeds SET enabled = false WHERE name = 'kev';
 	}
 	if _, ok := got["ocisync_tags{pending}"]; ok {
 		t.Error("pending counts as a result")
+	}
+	if _, err := db.Exec(ctx, "UPDATE platform_settings SET sign_images = false"); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := gather(t, c)["ocisync_signing_enabled"]; !ok || v != 0 {
+		t.Error("signing counts as on while it is off")
 	}
 	if _, err := db.Exec(ctx, "DELETE FROM signing_keys WHERE state = 'active'"); err != nil {
 		t.Fatal(err)

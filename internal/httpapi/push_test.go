@@ -390,6 +390,7 @@ func TestPushRaces(t *testing.T) {
 		{"the registry is withdrawn", "UPDATE registries SET enabled = false", "UPDATE registries SET enabled = true", "failed", ""},
 		{"the project may not use it", "CREATE TABLE pr AS SELECT * FROM project_registries; DELETE FROM project_registries", "INSERT INTO project_registries SELECT * FROM pr; DROP TABLE pr", "failed", ""},
 		{"the project is archived", "UPDATE projects SET archived_at = now()", "UPDATE projects SET archived_at = NULL", "failed", ""},
+		{"signing is turned off", "UPDATE platform_settings SET sign_images = false", "UPDATE platform_settings SET sign_images = true", "", "turned on or off"},
 		{"the key is rotated", "UPDATE signing_keys SET state = 'verify_only'", "UPDATE signing_keys SET state = 'active'", "", "rotated"},
 	} {
 		fresh()
@@ -1271,6 +1272,137 @@ func (l *line) asOwner(sql string, args ...any) error {
 	defer c.Close(bg)
 	_, err = c.Exec(bg, sql, args...)
 	return err
+}
+
+// Without signing, everything but the signature stays as it is.
+func TestPushUnsigned(t *testing.T) {
+	l := newLine(t)
+	l.feeds()
+	img := scantest.Image(t, scantest.Alpine())
+	want := imgDigest(t, img)
+	l.up.image(t, "team/app", "1.0", img)
+	rule := l.create(l.spec("team/app", oas.Filter{}))
+	repo := l.dest("team/app")
+	set := func(on bool) {
+		t.Helper()
+		if got := decode[oas.Signing](t, l.must(200, l.bg, "PUT", "/platform/signing", oas.Signing{Enabled: on})); got.Enabled != on {
+			t.Errorf("%+v", got)
+		}
+	}
+	if !decode[oas.Signing](t, l.must(200, l.bg, "GET", "/platform/signing", nil)).Enabled {
+		t.Fatal("signing is not on by default")
+	}
+	l.must(403, l.olivia, "PUT", "/platform/signing", oas.Signing{Enabled: false})
+	l.must(403, l.olivia, "GET", "/platform/signing", nil)
+	set(false)
+	set(false) // twice is one change
+	if n := strings.Count(l.must(200, l.bg, "GET", "/platform/audit", nil).Body.String(), `"signing.set"`); n != 1 {
+		t.Errorf("%d audit entries", n)
+	}
+	if p := decode[oas.Pipeline](t, l.must(200, l.dave, "GET", "/projects/"+l.project+"/pipeline", nil)); p.SignImages || !p.Signing {
+		t.Errorf("%+v", p)
+	}
+
+	// No key is needed, and none is used.
+	l.mustOwnerExec("UPDATE signing_keys SET state = 'staged'")
+	calls := l.calls()
+	l.is(l.sync(rule)["1.0"], "pushed", "")
+	if got := l.internal.digest(t, repo, "1.0"); got != want {
+		t.Fatalf("%s, want %s", got, want)
+	}
+	refs := l.internal.referrers(t, repo, want)
+	for kind, n := range map[string]int{"application/spdx+json": 1, "application/vnd.cyclonedx+json": 1, reportType: 1, sigType: 0} {
+		if len(refs[kind]) != n {
+			t.Errorf("%d %s", len(refs[kind]), kind)
+		}
+	}
+	if l.calls() != calls {
+		t.Error("something was signed")
+	}
+	if l.internal.admitted(t, repo, "1.0", l.ca, "") == nil {
+		t.Error("a cluster that requires a signature admits it")
+	}
+	h := l.pushes("?search=team/app")
+	if len(h.Items) != 1 || h.Items[0].Result != "pushed" || h.Items[0].Key != nil || h.Items[0].Signature != nil || *h.Items[0].Digest != want {
+		t.Errorf("%+v", h)
+	}
+	l.is(l.sync(rule)["1.0"], "pushed", "already up to date")
+	if h := l.pushes("?search=team/app"); len(h.Items) != 1 {
+		t.Errorf("%+v", h)
+	}
+
+	t.Run("the gate still decides", func(t *testing.T) {
+		l.feeds(opensslHigh)
+		l.settled("mirror_feeds")
+		l.up.image(t, "team/bad", "1.0", scantest.Image(t, scantest.Alpine()))
+		l.is(l.sync(l.create(l.spec("team/bad", oas.Filter{})))["1.0"], "blocked", "")
+		if l.internal.digest(t, l.dest("team/bad"), "1.0") != "" {
+			t.Error("a blocked image was pushed")
+		}
+	})
+	t.Run("on again, the gate comes before the signature", func(t *testing.T) {
+		l.mustOwnerExec("UPDATE signing_keys SET state = 'active'")
+		set(true)
+		calls := l.calls()
+		l.is(l.sync(rule)["1.0"], "blocked", "") // the finding above is in this image as well
+		if l.calls() != calls || len(l.internal.referrers(t, repo, want)[sigType]) != 0 {
+			t.Error("a blocked image was signed")
+		}
+		l.feeds()
+		l.settled("mirror_feeds")
+		l.is(l.sync(rule)["1.0"], "pushed", "")
+		if err := l.internal.admitted(t, repo, "1.0", l.ca, "first"); err != nil {
+			t.Error(err)
+		}
+		if h := l.pushes("?search=team/app&result=pushed"); len(h.Items) != 2 || h.Items[0].Key == nil || *h.Items[0].Key != "first" {
+			t.Errorf("%+v", h)
+		}
+	})
+	t.Run("off again, signatures stay and nothing is signed again", func(t *testing.T) {
+		set(false)
+		second := l.key("second", true)
+		l.settled("resign")
+		calls := l.calls()
+		if err := l.work.Pipeline.Resign(bg); err != nil {
+			t.Fatal(err)
+		}
+		if l.calls() != calls || len(l.internal.referrers(t, repo, want)[sigType]) != 1 {
+			t.Error("it was signed again while signing is off")
+		}
+		l.is(l.sync(rule)["1.0"], "pushed", "already up to date")
+		set(true)
+		eventually(t, "the image to be signed with the new key", func() (int, bool) {
+			return 0, l.internal.admitted(t, repo, "1.0", l.ca, second.Name) == nil
+		})
+	})
+	t.Run("without a key, signing fails closed", func(t *testing.T) {
+		l.resetInternal()
+		l.mustOwnerExec("UPDATE signing_keys SET state = 'staged'")
+		if out, err := l.process(rule, "team/app"); err != nil || out.Status != "failed" || !strings.Contains(out.Message, "no signing key") {
+			t.Errorf("%+v %v", out, err)
+		}
+	})
+	t.Run("turned on during a push", func(t *testing.T) {
+		l.mustOwnerExec("UPDATE signing_keys SET state = 'active' WHERE name = 'second'")
+		set(false)
+		done := false
+		l.hook(l.internal, func(_ http.ResponseWriter, r *http.Request) bool {
+			if !done && r.Method == http.MethodPost && strings.Contains(r.URL.Path, repo+"/blobs/uploads") {
+				done = true
+				l.mustOwnerExec("UPDATE platform_settings SET sign_images = true")
+			}
+			return false
+		})
+		_, err := l.process(rule, "team/app")
+		l.hook(l.internal, nil)
+		var w pipeline.Wait
+		if !done || !errors.As(err, &w) || !strings.Contains(w.Reason, "turned on or off") {
+			t.Errorf("%v %v", done, err)
+		}
+		if l.internal.digest(t, repo, "1.0") != "" {
+			t.Error("the tag moved to an unsigned image")
+		}
+	})
 }
 
 // Zot stores Docker-format images only when told to. Converting them would

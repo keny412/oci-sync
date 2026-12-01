@@ -274,6 +274,14 @@ scene('an administrator manages the platform', async () => {
   await dialog(page).getByRole('button', { name: 'Archive' }).click()
   await page.getByRole('button', { name: 'Restore Project ' + t }).waitFor()
 
+  await page.goto('/platform/signing'); await settled(page)
+  await page.getByRole('button', { name: 'Turn signing off' }).click()
+  await dialog(page).getByRole('button', { name: 'Turn off' }).click()
+  await page.getByText('A cluster that requires it refuses').waitFor()
+  await page.getByRole('button', { name: 'Turn signing on' }).click()
+  await dialog(page).getByRole('button', { name: 'Turn on' }).click()
+  await page.getByText('Images are signed before they are pushed').waitFor()
+
   await page.goto('/platform/registries'); await settled(page)
   await page.getByRole('button', { name: 'Add registry' }).click()
   const reg = await (await page.request.get('/test/registry')).json()

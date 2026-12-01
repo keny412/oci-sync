@@ -117,3 +117,24 @@ tests:
         alertname: OCISyncBuilderDown
         exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: The OCI Sync builder is not running, description: 'Nothing is pulled, scanned, signed or pushed.'}}]
       - {eval_time: 5m, alertname: OCISyncBuilderDown}
+
+  - name: without signing, keys are not missed
+    interval: 1m
+    input_series:
+      - {series: ocisync_signing_enabled, values: 0x3000}
+      - {series: ocisync_signing_key_active, values: 0x3000}
+      - {series: 'ocisync_signing_key_expiry_seconds{key="k",state="active"}', values: -1x3000}
+      - {series: 'ocisync_resign_pending{key="k"}', values: 3x3000}
+    alert_rule_test:
+      - {eval_time: 2d, alertname: OCISyncNoSigningKey}
+      - {eval_time: 2d, alertname: OCISyncSigningKeyExpired}
+      - {eval_time: 2d, alertname: OCISyncResignStuck}
+  - name: with signing, they are
+    interval: 1m
+    input_series:
+      - {series: ocisync_signing_enabled, values: 1x3000}
+      - {series: ocisync_signing_key_active, values: 0x3000}
+    alert_rule_test:
+      - eval_time: 2d
+        alertname: OCISyncNoSigningKey
+        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: No signing key is active, description: Nothing can be pushed until one is.}}]

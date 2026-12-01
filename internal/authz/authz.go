@@ -143,6 +143,8 @@ var Operations = map[string]Need{
 	"deleteTrustPolicy":   PlatformAdmin,
 	"exportTrust":         PlatformAdmin,
 	"setPullWindow":       PlatformAdmin,
+	"getSigning":          PlatformAdmin,
+	"setSigning":          PlatformAdmin,
 	"listRegistries":      PlatformAdmin,
 	"startRegistryTest":   PlatformAdmin,
 	"getRegistryTest":     PlatformAdmin,

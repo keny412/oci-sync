@@ -155,6 +155,39 @@ func (s *server) activate(ctx context.Context, tx pgx.Tx, q *gen.Queries, key ge
 	return key, err
 }
 
+func (s *server) GetSigning(ctx context.Context, _ oas.GetSigningRequestObject) (oas.GetSigningResponseObject, error) {
+	set, err := s.Store.PlatformSettings(ctx)
+	return oas.GetSigning200JSONResponse{Enabled: set.SignImages}, err
+}
+
+// SetSigning waits for pushes that are being signed, so that none of them
+// finishes under a setting that no longer holds.
+func (s *server) SetSigning(ctx context.Context, r oas.SetSigningRequestObject) (oas.SetSigningResponseObject, error) {
+	err := audit.ChangeTx(ctx, s.Store, func(tx pgx.Tx, q *gen.Queries) (*audit.Entry, error) {
+		if err := q.LockSigning(ctx); err != nil {
+			return nil, err
+		}
+		old, err := q.LockPlatformSettings(ctx)
+		if err != nil || old.SignImages == r.Body.Enabled {
+			return nil, err
+		}
+		if err := q.SetSignImages(ctx, r.Body.Enabled); err != nil {
+			return nil, err
+		}
+		if r.Body.Enabled {
+			// A key may have been rotated meanwhile.
+			if _, err := s.Jobs.InsertTx(ctx, tx, jobs.Resign{}, nil); err != nil {
+				return nil, err
+			}
+		}
+		return &audit.Entry{Action: "signing.set", Target: "platform", Before: oas.Signing{Enabled: old.SignImages}, After: *r.Body}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return oas.SetSigning200JSONResponse(*r.Body), nil
+}
+
 func (s *server) ActivateSigningKey(ctx context.Context, r oas.ActivateSigningKeyRequestObject) (oas.ActivateSigningKeyResponseObject, error) {
 	var key gen.SigningKey
 	err := audit.ChangeTx(ctx, s.Store, func(tx pgx.Tx, q *gen.Queries) (*audit.Entry, error) {

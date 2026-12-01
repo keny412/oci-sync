@@ -59,7 +59,8 @@ type plan struct {
 	trust      string
 	upstream   string
 	repackaged bool
-	key        gen.SigningKey
+	sign       bool           // what the platform setting was
+	key        gen.SigningKey // set only if sign
 }
 
 // maxTag is what the distribution spec allows.
@@ -70,17 +71,24 @@ func (p *Pipeline) plan(ctx context.Context, r gen.Rule, reg gen.Registry, item 
 	if err != nil {
 		return nil, err
 	}
-	key, err := p.Store.ActiveSigningKey(ctx)
-	if db.IsNotFound(err) {
-		return nil, refused{"failed", "no signing key is active, so nothing can be pushed"}
-	} else if err != nil {
+	set, err := p.Store.PlatformSettings(ctx)
+	if err != nil {
 		return nil, err
+	}
+	var key gen.SigningKey
+	if set.SignImages {
+		key, err = p.Store.ActiveSigningKey(ctx)
+		if db.IsNotFound(err) {
+			return nil, refused{"failed", "no signing key is active, so nothing can be pushed"}
+		} else if err != nil {
+			return nil, err
+		}
 	}
 	// Also stops what was selected before a name became invalid.
 	if err := registry.ValidRepository(reg.Type, reg.Url, item.Repository); err != nil {
 		return nil, refused{"failed", err.Error()}
 	}
-	pl := &plan{rule: r, reg: reg, item: item, reasons: snapReasons, key: key, dest: registry.Destination(proj.Slug, reg.Alias, reg.Url, item.Repository)}
+	pl := &plan{rule: r, reg: reg, item: item, reasons: snapReasons, sign: set.SignImages, key: key, dest: registry.Destination(proj.Slug, reg.Alias, reg.Url, item.Repository)}
 	if _, err := p.Target.Repo(pl.dest); err != nil {
 		return nil, refused{"failed", "the name cannot be used as a path in the internal registry"}
 	}
@@ -122,7 +130,9 @@ func suffixes(platforms []string) []string {
 }
 
 // current reports whether the internal registry already holds exactly this,
-// signed with the active key and checked against the same trust policies.
+// signed with the active key and checked against the same trust policies. While
+// signing is off, whether it is signed does not matter. Once it is on again, what
+// was pushed without a signature is not current, and goes through the gate again.
 func (p *Pipeline) current(ctx context.Context, pl *plan) (bool, error) {
 	rows, err := p.Store.PushedTags(ctx, gen.PushedTagsParams{Destination: pl.dest, RegistryID: pl.reg.ID, Repository: pl.item.Repository, SourceTag: pl.item.Tag})
 	if err != nil {
@@ -138,8 +148,10 @@ func (p *Pipeline) current(ctx context.Context, pl *plan) (bool, error) {
 		}) {
 			return false, nil
 		}
-		if ok, err := p.signed(ctx, repo, pl, e.desc); err != nil || !ok {
-			return false, err
+		if pl.sign {
+			if ok, err := p.signed(ctx, repo, pl, e.desc); err != nil || !ok {
+				return false, err
+			}
 		}
 		have, err := repo.Digest(ctx, e.tag)
 		if err != nil || have != e.desc.Digest.String() {
@@ -177,18 +189,17 @@ func (pl *plan) done(changed bool, signature string) Outcome {
 // publish uploads, signs, and tags. The order means that a tag never points at
 // anything unsigned, and that nothing is signed before the gate said yes again,
 // in a transaction that keeps the decision from changing until the tag moved.
+// With signing off, only the signature is left out.
 func (p *Pipeline) publish(ctx context.Context, pl *plan, upload func(context.Context, *target.Repo) error) (Outcome, error) {
 	repo, err := p.Target.Repo(pl.dest)
 	if err != nil {
 		return Outcome{}, err
 	}
-	chain, err := signing.ParseChain(pl.key.Chain, time.Now())
-	if err != nil {
-		return Outcome{}, refused{"failed", "the active signing key cannot sign: " + err.Error()}
-	}
-	signer, err := p.Signers.Signer(signing.Key{Source: pl.key.Source, Ref: pl.key.Ref, Chain: chain})
-	if err != nil {
-		return Outcome{}, err
+	sign := func(context.Context, *gen.Queries, ocispec.Descriptor) (string, error) { return "", nil }
+	if pl.sign {
+		if sign, err = p.signer(repo, pl); err != nil {
+			return Outcome{}, err
+		}
 	}
 	if err := upload(ctx, repo); errors.Is(err, target.ErrDocker) {
 		return Outcome{}, refused{"failed", err.Error()}
@@ -197,36 +208,33 @@ func (p *Pipeline) publish(ctx context.Context, pl *plan, upload func(context.Co
 	}
 	var sigs []string
 	err = p.Store.InTxRaw(ctx, func(_ pgx.Tx, q *gen.Queries) error {
-		// Also keeps a rotation from retiring the key halfway through.
+		// Also keeps a rotation from retiring the key halfway through, and the
+		// setting from changing.
 		if err := q.LockSigningShared(ctx); err != nil {
 			return err
 		}
-		if k, err := q.ActiveSigningKey(ctx); err != nil || k.ID != pl.key.ID {
-			return Wait{time.Second, "the signing key was rotated"}
+		set, err := q.PlatformSettings(ctx)
+		if err != nil {
+			return err
+		}
+		if set.SignImages != pl.sign {
+			return Wait{time.Second, "signing was turned on or off"}
+		}
+		if pl.sign {
+			if k, err := q.ActiveSigningKey(ctx); err != nil || k.ID != pl.key.ID {
+				return Wait{time.Second, "the signing key was rotated"}
+			}
 		}
 		if err := p.again(ctx, q, pl); err != nil {
 			return err
 		}
 		for _, e := range pl.entries {
-			sig, err := q.SignatureOf(ctx, gen.SignatureOfParams{Destination: pl.dest, Digest: e.desc.Digest.String(), KeyID: pl.key.ID})
-			id := sig.Signature
-			if err == nil {
-				// On record is not proof. The registry may have lost it.
-				if repo.Verify(ctx, e.desc.Digest.String(), id, chain) != nil {
-					id = ""
-				}
-			} else if !db.IsNotFound(err) {
+			id, err := sign(ctx, q, e.desc)
+			if err != nil {
 				return err
 			}
-			if id == "" {
-				if id, err = repo.Sign(ctx, e.desc, signer, chain); err != nil {
-					return fmt.Errorf("signing: %w", err)
-				}
-			}
-			sigs = append(sigs, id)
-			if err := q.SaveSignature(ctx, gen.SaveSignatureParams{Destination: pl.dest, Digest: e.desc.Digest.String(), KeyID: pl.key.ID,
-				MediaType: e.desc.MediaType, Size: e.desc.Size, Signature: id}); err != nil {
-				return err
+			if id != "" {
+				sigs = append(sigs, id)
 			}
 		}
 		for _, e := range pl.entries {
@@ -246,6 +254,38 @@ func (p *Pipeline) publish(ctx context.Context, pl *plan, upload func(context.Co
 		return Outcome{}, err
 	}
 	return pl.done(true, strings.Join(sigs, " ")), nil
+}
+
+// signer signs with the active key, unless the registry already has a signature
+// of it, and records it.
+func (p *Pipeline) signer(repo *target.Repo, pl *plan) (func(context.Context, *gen.Queries, ocispec.Descriptor) (string, error), error) {
+	chain, err := signing.ParseChain(pl.key.Chain, time.Now())
+	if err != nil {
+		return nil, refused{"failed", "the active signing key cannot sign: " + err.Error()}
+	}
+	signer, err := p.Signers.Signer(signing.Key{Source: pl.key.Source, Ref: pl.key.Ref, Chain: chain})
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, q *gen.Queries, d ocispec.Descriptor) (string, error) {
+		sig, err := q.SignatureOf(ctx, gen.SignatureOfParams{Destination: pl.dest, Digest: d.Digest.String(), KeyID: pl.key.ID})
+		id := sig.Signature
+		if err == nil {
+			// On record is not proof. The registry may have lost it.
+			if repo.Verify(ctx, d.Digest.String(), id, chain) != nil {
+				id = ""
+			}
+		} else if !db.IsNotFound(err) {
+			return "", err
+		}
+		if id == "" {
+			if id, err = repo.Sign(ctx, d, signer, chain); err != nil {
+				return "", fmt.Errorf("signing: %w", err)
+			}
+		}
+		return id, q.SaveSignature(ctx, gen.SaveSignatureParams{Destination: pl.dest, Digest: d.Digest.String(), KeyID: pl.key.ID,
+			MediaType: d.MediaType, Size: d.Size, Signature: id})
+	}, nil
 }
 
 // again decides once more, on what is true now: the newest scans, the current

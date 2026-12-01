@@ -2,8 +2,8 @@
 
 OCI Sync brings container images and Helm charts from outside into an internal
 registry. Nothing gets there unless it was scanned completely, every Critical and
-High finding was accepted by a risk manager, and it was signed with your key. The
-digest stays what it is upstream.
+High finding was accepted by a risk manager, and it was signed with your key
+([signing can be turned off](#without-signing)). The digest stays what it is upstream.
 
 ```
 upstream registries ──pull──▶ builder: scan ▶ gate ▶ sign ──push──▶ registry.internal
@@ -49,7 +49,7 @@ registry in the project's settings, and create a sync rule.
 | Kubernetes | 1.30 or newer, with a network plugin that enforces NetworkPolicy. Linux 6.7 or newer on the builder's node confines the scanners' network as well; from 5.13, only their files. The container runtime's default seccomp profile must allow Landlock (containerd and CRI-O do). |
 | PostgreSQL | 17; older ones are not tested. Two roles: an owner that migrates, and a service role without rights to alter tables or the audit log. |
 | Internal registry | Must support the **OCI Referrers API**, and keep Docker-format manifests. Harbor 2.11+ does. Zot 2.1+ does with `"http": {"compat": ["docker2s2"]}`. One account that can push. In Harbor, create one project per OCI Sync project, and `oci-sync-db`. |
-| Key service | Vault or OpenBao transit, AWS KMS, Azure Key Vault, or a PKCS#11 HSM. Keys never leave it. |
+| Key service | Vault or OpenBao transit, AWS KMS, Azure Key Vault, or a PKCS#11 HSM. Keys never leave it. Not needed [without signing](#without-signing). |
 | Builder | One pod. 8 GB of memory requested, 24 GB allowed, and a volume of 620 GB with the default settings. |
 
 ## Install
@@ -143,6 +143,21 @@ certificate for its public key: key usage *digital signature* (critical), extend
 usage *code signing*, and a subject with country, state and organization, so that
 policies can name it. **The CA should issue nothing else**: Kyverno can only pin the
 CA. Add the key under Platform → Signing and trust with the chain, leaf first.
+
+### Without signing
+
+A platform admin can turn signing off under Platform → Signing and trust. It applies to
+every project, is recorded in the audit log, and needs no key service. Scans, the gate,
+accepted risks and trust policies apply as before, SBOMs and the scan report are still
+attached, and upstream signatures are carried over.
+
+What is lost is the proof: anybody who can push to the internal registry can put an image
+there that looks the same. Clusters that require our signature refuse unsigned images, so
+take [that policy](#cluster-admission) away first. The push history marks them *Unsigned*.
+
+Signatures that exist stay, but nothing is signed again while signing is off, not even
+after a rotation. Once it is on again, what was pushed unsigned goes through the gate
+and is signed at the next run of a rule that still selects it.
 
 ### HSM (PKCS#11)
 
@@ -370,7 +385,7 @@ database means a new scan of everything that is current, from stored inventories
 
 ## Cluster admission
 
-OCI Sync signs; the cluster has to check. Platform → Signing and trust → Export for the cluster has the policy for
+OCI Sync signs, unless [that is off](#without-signing); the cluster has to check. Platform → Signing and trust → Export for the cluster has the policy for
 [Kyverno](examples/cluster/kyverno.yaml), [Ratify](examples/cluster/ratify.yaml) or the
 `notation` command. Apply
 [only-internal-registry.yaml](examples/cluster/only-internal-registry.yaml) as well: a
@@ -388,7 +403,7 @@ exports these, next to Go's and the process' own:
 | `ocisync_cache_used_bytes`, `ocisync_cache_quota_bytes`, `ocisync_cache_images`, `ocisync_cache_layers`, `ocisync_cache_oldest_seconds` | The cache |
 | `ocisync_cache_hits_total`, `ocisync_cache_misses_total`, `ocisync_cache_saved_bytes_total` | What it saved |
 | `ocisync_feed_enabled`, `ocisync_feed_age_seconds`, `ocisync_feed_max_age_seconds`, `ocisync_feed_failing` | Each database |
-| `ocisync_signing_key_active`, `ocisync_signing_key_expiry_seconds`, `ocisync_resign_pending` | Signing keys |
+| `ocisync_signing_enabled`, `ocisync_signing_key_active`, `ocisync_signing_key_expiry_seconds`, `ocisync_resign_pending` | Signing keys |
 | `ocisync_runs_open`, `ocisync_run_oldest_open_seconds`, `ocisync_rules_overdue`, `ocisync_runs_failed_day` | Runs |
 | `ocisync_tags`, `ocisync_pushed_tags` | Tags by their newest state, and those in the internal registry |
 | `ocisync_risks_pending`, `ocisync_risks_expiring` | Waiting for a decision; ending within 30 days |
@@ -414,7 +429,7 @@ The API exports `ocisync_http_request_seconds`, by operation and status.
 |---|---|
 | Every image is *incomplete* | A database is missing or too old: Platform → Vulnerability databases. Right after the installation, the first download takes a while |
 | *incomplete*: Maven | The mirror answered 429 or 5xx. The run tries again by itself |
-| *failed*: no signing key is active | Add one and activate it |
+| *failed*: no signing key is active | Add one and activate it, or [turn signing off](#without-signing) |
 | *failed*: Referrers API, or Docker manifests | The internal registry needs both: see [Requirements](#requirements) |
 | A registry test times out | The proxy or firewall: the steps of the test say which host. Without a proxy, the registry must be *direct*, and the builder's egress open |
 | "private addresses" | Direct registries inside need *allow private addresses* |

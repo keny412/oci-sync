@@ -88,7 +88,7 @@ flowchart TD
 | D5 | Trivy analyses the image itself once; its package list is stored **next to** the syft SBOM and used for rescans | Trivy documents that SBOMs from other tools may give inaccurate results. Rescans still need no pull. |
 | D6 | A blocked digest is not pulled again until its stored-SBOM rescan passes the gate | The cache drops blocked images at once, so each cron run would otherwise re-download them. |
 | D7 | The gate is re-evaluated in a DB transaction just before the push | Closes the gap if an entry expires or is revoked mid-run. |
-| D8 | Push order: blobs, manifests by digest, referrers, **tag last** | A tag never points at an image without its signature and SBOM. |
+| D8 | Push order: blobs, manifests by digest, referrers, **tag last** | A tag never points at an image without its SBOM and, unless signing is off, its signature. |
 | D9 | Distinct CVEs are never merged. An advisory covering several CVEs expands into several findings | Transitive alias merging could let one acceptance silently cover another CVE. |
 | D10 | Maven resolution goes through a loopback proxy in the builder that records 429/5xx | Failures can be swallowed inside syft. Counting them ourselves is what makes "incomplete never passes" reliable. **[unverified, phase 4]** |
 | D11 | Destination is `registry.internal/<project>/<registry-alias>/<repo>` | `docker.io/x/y` and `quay.io/x/y` would otherwise collide. Docker Hub's official images lose `library/`, and names without a namespace are refused, never expanded: `busybox` and `library/busybox` would otherwise collide, and only one of them would match a trust policy. |
@@ -111,7 +111,7 @@ Each resolution below was accepted on 2026-11-29. **Q** marks the ones that were
 
 | # | Conflict | Resolution |
 |---|---|---|
-| C1 **Q** | "Sign if unsigned" means an image with an upstream signature carries no signature of ours. Admission must then trust every upstream identity, and our signature does not prove the gate passed. | **Always add our Notation signature** after the gate and keep upstream ones. |
+| C1 **Q** | "Sign if unsigned" means an image with an upstream signature carries no signature of ours. Admission must then trust every upstream identity, and our signature does not prove the gate passed. | **Always add our Notation signature** after the gate and keep upstream ones. Changed on 2026-12-01: a platform admin can turn signing off, see 85a. |
 | C2 **Q** | "Digest unchanged" and "architecture filter": dropping platforms changes the index digest. Pushing the full index would ship unscanned platforms. | With a filter, push the selected **platform manifests**, unchanged. One platform: the tag points at it. Several: `tag-<arch>`. Without a filter, push the whole index and scan every platform. |
 | C3 **Q** | Charts: "never render" and "trivy config": Trivy renders Helm templates to check them (confirmed in phase 6). | Allow an in-memory render with default values **inside the scan child only**. Output is discarded and never used to find images. |
 | C4 **Q** | "Severity = highest reported by any source" and "NVD is enrichment only". If NVD counts, many distro-Low CVEs become blocking. | NVD sets severity **only when no detecting source gives one**. |
@@ -305,6 +305,13 @@ Signing, trust and push (phase 6):
     mailing list to send them to.
 85. Kyverno cannot pin the signer's name, only the CA. The CA that issues signing
     certificates should issue nothing else.
+
+85a. Signing is a platform setting, on by default. Off leaves out only our
+    signature: the gate, its second evaluation before the tag, and trust policies
+    stay. Changing it takes the lock that a rotation takes, so a push finishes
+    under the setting it was decided with, or is tried again. Nothing is signed
+    while it is off, re-signing included. An unsigned image is never signed just
+    because signing is on again: it goes through the gate first.
 
 Interface, dashboard, search and firewall allowlist (phase 7):
 

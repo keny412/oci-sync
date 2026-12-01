@@ -682,6 +682,22 @@ paths:
       responses:
         '200': {description: Window, content: {application/json: {schema: {$ref: '#/components/schemas/PullWindow'}}}}
         default: {$ref: '#/components/responses/Error'}
+  /platform/signing:
+    get:
+      tags: [platform]
+      operationId: getSigning
+      responses:
+        '200': {description: Setting, content: {application/json: {schema: {$ref: '#/components/schemas/Signing'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [platform]
+      operationId: setSigning
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Signing'}}}
+      responses:
+        '200': {description: Setting, content: {application/json: {schema: {$ref: '#/components/schemas/Signing'}}}}
+        default: {$ref: '#/components/responses/Error'}
   /projects/{projectId}/settings/registries:
     parameters: [{$ref: '#/components/parameters/ProjectId'}]
     get:
@@ -1105,6 +1121,12 @@ components:
         name: {type: string, minLength: 1, maxLength: 100}
         rateLimitPerHour: {type: integer, format: int32, minimum: 0, maximum: 1000000}
         maxParallelPulls: {type: integer, format: int32, minimum: 1, maximum: 50}
+        enabled: {type: boolean}
+    Signing:
+      type: object
+      description: Whether what passes the gate is signed before it is pushed. If not, it is pushed without our signature.
+      required: [enabled]
+      properties:
         enabled: {type: boolean}
     PullWindow:
       type: object
@@ -1547,11 +1569,12 @@ components:
         high: {type: integer, format: int64}
     Pipeline:
       type: object
-      required: [cache, policy, signing]
+      required: [cache, policy, signing, signImages]
       properties:
         cache: {$ref: '#/components/schemas/CacheSettings'}
         policy: {$ref: '#/components/schemas/Policy'}
         signing: {type: boolean, description: Whether a signing key is active}
+        signImages: {type: boolean, description: Whether images are signed at all}
     SearchResult:
       type: object
       required: [kind, id, title, detail]
