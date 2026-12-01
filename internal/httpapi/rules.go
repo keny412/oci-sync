@@ -302,11 +302,9 @@ func (s *server) ruleCards(ctx context.Context, project uuid.UUID) ([]oas.Rule, 
 		if err != nil {
 			return nil, err
 		}
-		dest := s.RegistryHost + "/" + p.Slug + "/" + row.Alias + "/"
-		if spec.RepositoryRegex {
-			dest += "…"
-		} else {
-			dest += spec.Repository
+		dest := s.RegistryHost + "/" + p.Slug + "/" + row.Alias + "/…"
+		if !spec.RepositoryRegex {
+			dest = s.RegistryHost + "/" + registry.Destination(p.Slug, row.Alias, row.Url, spec.Repository)
 		}
 		rule := oas.Rule{Id: row.Rule.ID, Version: row.Rule.Version, Spec: spec.oas(), RegistryName: row.RegistryName, RegistryAlias: row.Alias,
 			RegistryUsable: row.RegistryEnabled && row.RegistryAllowed, Destination: dest, Schedule: toSchedule(spec.Cron), NextRunAt: row.Rule.NextRunAt}

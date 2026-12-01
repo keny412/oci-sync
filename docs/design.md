@@ -91,7 +91,7 @@ flowchart TD
 | D8 | Push order: blobs, manifests by digest, referrers, **tag last** | A tag never points at an image without its signature and SBOM. |
 | D9 | Distinct CVEs are never merged. An advisory covering several CVEs expands into several findings | Transitive alias merging could let one acceptance silently cover another CVE. |
 | D10 | Maven resolution goes through a loopback proxy in the builder that records 429/5xx | Failures can be swallowed inside syft. Counting them ourselves is what makes "incomplete never passes" reliable. **[unverified, phase 4]** |
-| D11 | Destination is `registry.internal/<project>/<registry-alias>/<repo>` | `docker.io/x/y` and `quay.io/x/y` would otherwise collide. |
+| D11 | Destination is `registry.internal/<project>/<registry-alias>/<repo>` | `docker.io/x/y` and `quay.io/x/y` would otherwise collide. Docker Hub's official images lose `library/`, which nothing else on the Hub can collide with. |
 | D12 | OpenAPI first: `oapi-codegen` (chi) and generated TypeScript client | The UI can only use the public API. |
 | D13 | `rules.next_run_at`, claimed with `FOR UPDATE SKIP LOCKED`, then advanced from *now* | A missed run is caught up exactly once. |
 | D14 | Outbound connections refuse link-local and metadata addresses. Private ranges need an explicit admin flag | Registry URLs, redirects and auth realms are SSRF vectors. |

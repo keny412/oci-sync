@@ -76,7 +76,7 @@ func (p *Pipeline) plan(ctx context.Context, r gen.Rule, reg gen.Registry, item 
 	} else if err != nil {
 		return nil, err
 	}
-	pl := &plan{rule: r, reg: reg, item: item, reasons: snapReasons, key: key, dest: proj.Slug + "/" + reg.Alias + "/" + item.Repository}
+	pl := &plan{rule: r, reg: reg, item: item, reasons: snapReasons, key: key, dest: registry.Destination(proj.Slug, reg.Alias, reg.Url, item.Repository)}
 	if _, err := p.Target.Repo(pl.dest); err != nil {
 		return nil, refused{"failed", "the name cannot be used as a path in the internal registry"}
 	}

@@ -123,3 +123,19 @@ func TestImageName(t *testing.T) {
 		}
 	}
 }
+
+func TestDestination(t *testing.T) {
+	for _, c := range [][3]string{
+		{"docker.io", "library/busybox", "test/hub/busybox"},
+		{"docker.io", "repo/image", "test/hub/repo/image"},
+		{"docker.io", "library/a/b", "test/hub/library/a/b"},
+		{"docker.io", "mylibrary/busybox", "test/hub/mylibrary/busybox"},
+		{"docker.io", "repo/library/busybox", "test/hub/repo/library/busybox"},
+		{"harbor.example", "library/busybox", "test/hub/library/busybox"}, // a project there, next to others
+		{"https://charts.example/stable", "app", "test/hub/app"},
+	} {
+		if got := Destination("test", "hub", c[0], c[1]); got != c[2] {
+			t.Errorf("%s/%s: %s, want %s", c[0], c[1], got, c[2])
+		}
+	}
+}

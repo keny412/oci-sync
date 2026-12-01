@@ -66,6 +66,16 @@ func (c Connection) Host() string {
 
 const dockerHub = "docker.io"
 
+// Destination is the path of a repository in the internal registry. Docker Hub's
+// official images lose "library/", as in docker pull: the Hub has no other
+// repository of that name. Elsewhere, library is a namespace like any other.
+func Destination(project, alias, url, repository string) string {
+	if name, ok := strings.CutPrefix(repository, "library/"); ok && url == dockerHub && !strings.Contains(name, "/") {
+		repository = name
+	}
+	return project + "/" + alias + "/" + repository
+}
+
 var (
 	hostRE = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
 	repoRE = regexp.MustCompile(`^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$`)

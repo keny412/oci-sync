@@ -19,7 +19,7 @@ SELECT * FROM rules WHERE id = $1 AND project_id = $2;
 -- name: LockProjectRule :one
 SELECT * FROM rules WHERE id = $1 AND project_id = $2 FOR UPDATE;
 -- name: ListRules :many
-SELECT sqlc.embed(r), g.alias, g.name AS registry_name, g.enabled AS registry_enabled,
+SELECT sqlc.embed(r), g.alias, g.url, g.name AS registry_name, g.enabled AS registry_enabled,
     EXISTS (SELECT FROM project_registries p WHERE p.project_id = r.project_id AND p.registry_id = r.registry_id)::boolean AS registry_allowed
 FROM rules r JOIN registries g ON g.id = r.registry_id
 WHERE r.project_id = $1 ORDER BY g.alias, r.repository, r.id;

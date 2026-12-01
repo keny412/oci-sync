@@ -296,7 +296,7 @@ func (q *Queries) LastRuns(ctx context.Context, projectID uuid.UUID) ([]SyncRun,
 }
 
 const listRules = `-- name: ListRules :many
-SELECT r.id, r.project_id, r.registry_id, r.repository, r.repository_regex, r.filter, r.cron, r.enabled, r.version, r.next_run_at, r.created_at, g.alias, g.name AS registry_name, g.enabled AS registry_enabled,
+SELECT r.id, r.project_id, r.registry_id, r.repository, r.repository_regex, r.filter, r.cron, r.enabled, r.version, r.next_run_at, r.created_at, g.alias, g.url, g.name AS registry_name, g.enabled AS registry_enabled,
     EXISTS (SELECT FROM project_registries p WHERE p.project_id = r.project_id AND p.registry_id = r.registry_id)::boolean AS registry_allowed
 FROM rules r JOIN registries g ON g.id = r.registry_id
 WHERE r.project_id = $1 ORDER BY g.alias, r.repository, r.id
@@ -305,6 +305,7 @@ WHERE r.project_id = $1 ORDER BY g.alias, r.repository, r.id
 type ListRulesRow struct {
 	Rule            Rule
 	Alias           string
+	Url             string
 	RegistryName    string
 	RegistryEnabled bool
 	RegistryAllowed bool
@@ -332,6 +333,7 @@ func (q *Queries) ListRules(ctx context.Context, projectID uuid.UUID) ([]ListRul
 			&i.Rule.NextRunAt,
 			&i.Rule.CreatedAt,
 			&i.Alias,
+			&i.Url,
 			&i.RegistryName,
 			&i.RegistryEnabled,
 			&i.RegistryAllowed,
