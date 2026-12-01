@@ -1,0 +1,1 @@
+{"type": "oci", "url": "123456789012.dkr.ecr.eu-central-1.amazonaws.com", "auth": "ecr", "roleArn": "arn:aws:iam::123456789012:role/oci-sync-pull", "direct": false}

@@ -1,0 +1,156 @@
+# The README explains every setting. Secrets are never values: they come from
+# Secrets that you create, and are mounted as files.
+
+image:
+  repository: registry.internal/platform/oci-sync
+  tag: "" # the chart's appVersion
+  digest: "" # sha256:...; preferred over the tag
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Host of the internal registry, where everything is pushed.
+registryHost: registry.internal
+
+# How source registry credentials are encrypted: hpke, vault or awskms.
+secretsProvider: hpke
+vault: # for secretsProvider: vault
+  addr: ""
+  mount: transit
+  key: oci-sync
+  tokenPath: "" # a file an agent keeps fresh; mount it with extraVolumes
+kms: # for secretsProvider: awskms
+  keyId: ""
+  region: ""
+
+# The corporate proxy that every registry and database is reached through.
+proxy:
+  url: "" # http://proxy.corp.example:3128
+
+# Certificates of private CAs. Name the ConfigMap, and the key for each service.
+ca:
+  configMap: ""
+  registry: ""
+  proxy: ""
+  ldap: ""
+  vault: ""
+  signVault: ""
+  maven: ""
+  smtp: ""
+
+ldap:
+  url: "" # ldaps://ldap.corp.example
+  bindDN: ""
+  baseDN: ""
+  userFilter: "(&(objectClass=person)(uid=%s))"
+  usernameAttr: uid
+  displayNameAttr: cn
+  emailAttr: mail
+
+api:
+  replicas: 2
+  # Keys: DATABASE_URL, LDAP_BIND_PASSWORD, and HPKE_PUBLIC_KEY with hpke.
+  existingSecret: oci-sync-api
+  secretKeys: [DATABASE_URL, LDAP_BIND_PASSWORD, HPKE_PUBLIC_KEY]
+  # A kubernetes.io/tls Secret. The API always serves TLS.
+  tlsSecret: oci-sync-tls
+  # Networks of your ingress controller, whose X-Forwarded-For is believed.
+  trustedProxies: []
+  env: {} # OCISYNC_ names without the prefix, such as TAG_TTL: 30m
+  extraEnv: [] # other variables, such as HTTPS_PROXY for a cloud's SDK
+  service: {type: ClusterIP, port: 443, annotations: {}}
+  ingress:
+    enabled: false
+    className: ""
+    host: oci-sync.corp.example
+    tlsSecret: ""
+    annotations: {} # the backend speaks HTTPS: tell your controller
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  podAnnotations: {}
+  serviceAccountAnnotations: {}
+  extraVolumes: []
+  extraVolumeMounts: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# One builder at a time: the cache belongs to it.
+builder:
+  # Keys: DATABASE_URL, REGISTRY_USER, REGISTRY_PASSWORD, and HPKE_PRIVATE_KEY with hpke.
+  existingSecret: oci-sync-builder
+  secretKeys: [DATABASE_URL, REGISTRY_USER, REGISTRY_PASSWORD, HPKE_PRIVATE_KEY]
+  persistence:
+    # Cache quota (500 GB by default) plus about 100 GB for databases and scans.
+    size: 620Gi
+    storageClass: ""
+    existingClaim: ""
+  scanMemoryMB: 4096 # per scan; four scans run at once
+  env: {}
+  extraEnv: []
+  resources:
+    requests: {cpu: "2", memory: 8Gi}
+    limits: {memory: 24Gi}
+  podAnnotations: {}
+  serviceAccountAnnotations: {} # e.g. an IAM role for ECR and KMS
+  extraVolumes: []
+  extraVolumeMounts: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Key services the builder signs with. Their private keys never leave them.
+signing:
+  vault:
+    addr: "" # https://vault.corp.example:8200
+    tokenPath: ""
+  awsKms: false
+  azure: false
+  pkcs11:
+    enabled: false
+    image: "" # repository@sha256:...
+    module: "" # path of the vendor's library, mounted with extraVolumes
+    pinSecret: "" # a Secret with the key PIN
+    extraVolumes: []
+    extraVolumeMounts: []
+    resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+
+smtp:
+  host: ""
+  port: 587
+  tls: starttls # or implicit
+  from: ""
+  user: ""
+
+# Applies migrations before every install and upgrade.
+migrate:
+  enabled: true
+  existingSecret: oci-sync-migrate # key DATABASE_URL: the database owner
+  appRole: oci_sync # the role the API and builder use; created by you
+  resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 512Mi}}
+
+networkPolicy:
+  enabled: true
+  # Who may call the API and scrape metrics. Entries are NetworkPolicy peers.
+  ingressFrom:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
+  metricsFrom:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+  dns:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {k8s-app: kube-dns}}
+  # Destinations: peers and ports. An empty "to" closes the destination.
+  postgres: {to: [], ports: [5432]}
+  registry: {to: [], ports: [443]}
+  proxy: {to: [], ports: [3128]}
+  ldap: {to: [], ports: [636]}
+  vault: {to: [], ports: [8200]}
+  smtp: {to: [], ports: [587]}
+  # Lets the builder reach public addresses on 443 itself. Leave it off with a proxy.
+  builderInternet: false
+
+podMonitor: {enabled: false, interval: 30s, labels: {}}
+prometheusRule: {enabled: false, labels: {}}
+
+podDisruptionBudget: {enabled: true}
+priorityClassName: ""

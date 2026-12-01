@@ -1,0 +1,165 @@
+{{- $ctx := dict "root" . "component" "api" -}}
+{{- $name := printf "%s-api" (include "oci-sync.name" .) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+  {{- with .Values.api.serviceAccountAnnotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels: {{- include "oci-sync.selector" $ctx | nindent 6 }}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {{- include "oci-sync.labels" $ctx | nindent 8 }}
+      {{- with .Values.api.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 40
+      securityContext: {{- include "oci-sync.podSecurity" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "oci-sync.selector" $ctx | nindent 14 }}
+      containers:
+        - name: api
+          image: {{ include "oci-sync.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [api]
+          securityContext: {{- include "oci-sync.containerSecurity" . | nindent 12 }}
+          env:
+            {{- $env := fromYaml (include "oci-sync.common" .) }}
+            {{- $_ := set $env "TLS_CERT" "/etc/oci-sync/tls/tls.crt" }}
+            {{- $_ := set $env "TLS_KEY" "/etc/oci-sync/tls/tls.key" }}
+            {{- $_ := set $env "TRUSTED_PROXIES" (join "," .Values.api.trustedProxies) }}
+            {{- with .Values.ldap }}
+            {{- if .url }}
+            {{- $_ := set $env "LDAP_URL" .url }}
+            {{- $_ := set $env "LDAP_BIND_DN" (required "ldap.bindDN is required" .bindDN) }}
+            {{- $_ := set $env "LDAP_BASE_DN" (required "ldap.baseDN is required" .baseDN) }}
+            {{- $_ := set $env "LDAP_USER_FILTER" .userFilter }}
+            {{- $_ := set $env "LDAP_USERNAME_ATTR" .usernameAttr }}
+            {{- $_ := set $env "LDAP_DISPLAY_NAME_ATTR" .displayNameAttr }}
+            {{- $_ := set $env "LDAP_EMAIL_ATTR" .emailAttr }}
+            {{- $_ := set $env "LDAP_CA_FILE" (include "oci-sync.caPath" $.Values.ca.ldap) }}
+            {{- end }}
+            {{- end }}
+            {{- include "oci-sync.env" (mergeOverwrite $env (deepCopy .Values.api.env)) | nindent 12 }}
+            {{- include "oci-sync.secretEnv" .Values.api.secretKeys | nindent 12 }}
+            {{- with .Values.api.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            - name: GOMEMLIMIT
+              valueFrom: {resourceFieldRef: {resource: limits.memory}}
+          ports:
+            - {name: https, containerPort: 8443}
+            - {name: metrics, containerPort: 9090}
+          {{- include "oci-sync.probes" . | nindent 10 }}
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+          volumeMounts:
+            - {name: secret, mountPath: /etc/oci-sync/secret, readOnly: true}
+            - {name: tls, mountPath: /etc/oci-sync/tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            {{- if .Values.ca.configMap }}
+            - {name: ca, mountPath: /etc/oci-sync/ca, readOnly: true}
+            {{- end }}
+            {{- with .Values.api.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        {{- include "oci-sync.secretVolume" .Values.api | nindent 8 }}
+        - name: tls
+          secret: {secretName: {{ required "api.tlsSecret is required" .Values.api.tlsSecret }}, defaultMode: 0440}
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        {{- if .Values.ca.configMap }}
+        - name: ca
+          configMap: {name: {{ .Values.ca.configMap }}}
+        {{- end }}
+        {{- with .Values.api.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.api.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.api.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.api.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+  {{- with .Values.api.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.api.service.type }}
+  selector: {{- include "oci-sync.selector" $ctx | nindent 4 }}
+  ports:
+    - {name: https, port: {{ .Values.api.service.port }}, targetPort: https, appProtocol: https}
+{{- if and .Values.podDisruptionBudget.enabled (gt (int .Values.api.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {{- include "oci-sync.selector" $ctx | nindent 6 }}
+{{- end }}
+{{- with .Values.api.ingress }}
+{{- if .enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+  {{- with .annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  tls:
+    - hosts: [{{ .host | quote }}]
+      secretName: {{ required "api.ingress.tlsSecret is required" .tlsSecret }}
+  rules:
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: {{ $name }}, port: {name: https}}}}
+{{- end }}
+{{- end }}

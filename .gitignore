@@ -1,0 +1,38 @@
+# Programs. Anchored, because cmd/oci-sync is source.
+/bin/
+/oci-sync
+/oci-sync-p11
+/linkcheck
+
+# The web interface, built by `make web`. The Go code embeds this directory, so it
+# must exist in a fresh clone: .keep stays.
+/internal/ui/dist/*
+!/internal/ui/dist/.keep
+node_modules/
+/web/.test/
+.vite/
+*.tsbuildinfo
+
+# Tests and profiles
+*.test
+*.out
+*.prof
+*.log
+
+# Secrets. Certificates (*.pem) are not listed: the examples have a public one.
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+/deploy/compose/state/
+
+# Editors, tools and systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
+/.devcontainer/
+/.claude/.cc-writes/
+/.claude/settings.local.json

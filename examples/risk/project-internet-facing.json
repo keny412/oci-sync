@@ -1,0 +1,5 @@
+{
+  "mediumFrom": 4, "highFrom": 8, "criticalFrom": 16,
+  "maxMonthsLow": 6, "maxMonthsMedium": 3, "maxMonthsHigh": 1,
+  "secondForKev": true, "secondForCritical": true, "blockUnscannable": true
+}

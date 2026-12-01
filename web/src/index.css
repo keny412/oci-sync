@@ -1,0 +1,49 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Roles, not colors. Every pair used for text reaches 4.5:1 on its surface. */
+:root {
+  color-scheme: light;
+  --background: #f4f6f9; --card: #ffffff; --subtle: #eef1f6; --foreground: #141a26; --muted: #525d70;
+  --border: #d9dfe8; --input: #8a95a6; --ring: #0b6e8f;
+  --primary: #0b6e8f; --primary-hover: #095a76; --on-primary: #ffffff; --accent: #e3f1f6; --on-accent: #07526b;
+  --danger: #b3261e; --danger-hover: #8f1e18; --on-danger: #ffffff;
+  --critical: #a81e22; --critical-bg: #fde7e7; --high: #8f4206; --high-bg: #fdeddc; --medium: #6f5600; --medium-bg: #fbf2cf;
+  --low: #3f5875; --low-bg: #e6edf5; --good: #14683a; --good-bg: #dff3e6; --info: #07526b; --info-bg: #e3f1f6;
+  --chart-critical: #c22b2c; --chart-high: #ea7a1c; --chart-grid: #e3e7ee; --chart-axis: #bcc5d2;
+  --shadow: 0 1px 2px rgb(20 26 38 / 0.05), 0 1px 3px rgb(20 26 38 / 0.04);
+}
+.dark {
+  color-scheme: dark;
+  --background: #0b1018; --card: #141a26; --subtle: #1b2332; --foreground: #e8ecf3; --muted: #a0abbd;
+  --border: #273144; --input: #66738a; --ring: #58c4e4;
+  --primary: #58c4e4; --primary-hover: #86d6ee; --on-primary: #06222c; --accent: #133341; --on-accent: #9fdcf0;
+  --danger: #f28b82; --danger-hover: #f6aea8; --on-danger: #3b0906;
+  --critical: #ff9d9a; --critical-bg: #43191c; --high: #ffb877; --high-bg: #40260f; --medium: #ecd06a; --medium-bg: #352c0c;
+  --low: #a9c3e0; --low-bg: #1e2c3d; --good: #7fdca3; --good-bg: #12321f; --info: #9fdcf0; --info-bg: #133341;
+  --chart-critical: #d6404a; --chart-high: #cf8a1e; --chart-grid: #222c3d; --chart-axis: #3b475c;
+  --shadow: none;
+}
+
+@theme inline {
+  --color-background: var(--background); --color-card: var(--card); --color-subtle: var(--subtle); --color-foreground: var(--foreground);
+  --color-muted: var(--muted); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-primary: var(--primary); --color-primary-hover: var(--primary-hover); --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent); --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger); --color-danger-hover: var(--danger-hover); --color-on-danger: var(--on-danger);
+  --color-critical: var(--critical); --color-critical-bg: var(--critical-bg); --color-high: var(--high); --color-high-bg: var(--high-bg);
+  --color-medium: var(--medium); --color-medium-bg: var(--medium-bg); --color-low: var(--low); --color-low-bg: var(--low-bg);
+  --color-good: var(--good); --color-good-bg: var(--good-bg); --color-info: var(--info); --color-info-bg: var(--info-bg);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Open Sans', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+  --shadow-card: var(--shadow);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 0.9375rem; -webkit-font-smoothing: antialiased; }
+  button:not(:disabled), [role='button'] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+}

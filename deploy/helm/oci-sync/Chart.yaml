@@ -1,0 +1,7 @@
+apiVersion: v2
+name: oci-sync
+description: Brings container images and Helm charts into an internal registry, only after scanning, risk acceptance and signing.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"

@@ -1,0 +1,7 @@
+{
+  "method": "notation",
+  "scope": "registry\\.vendor\\.example/.*",
+  "enforcement": "audit",
+  "identities": ["x509.subject: C=CH, ST=ZH, O=Vendor, CN=Release signing"],
+  "ca": "PASTE the vendor's CA certificate HERE"
+}

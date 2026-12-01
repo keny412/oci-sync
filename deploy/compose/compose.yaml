@@ -1,0 +1,130 @@
+# Local development only. Start it with ./dev.sh up, which makes the certificates,
+# keys and passwords in ./state first.
+name: oci-sync-dev
+
+x-app: &app
+  image: oci-sync:dev
+  user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:mode=1777,size=256m"]
+  restart: unless-stopped
+
+x-common: &common
+  OCISYNC_DATABASE_URL_FILE: /state/app.url
+  OCISYNC_REGISTRY_HOST: zot.test:5000
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment: {POSTGRES_USER: owner, POSTGRES_DB: ocisync, POSTGRES_PASSWORD_FILE: /run/secrets/pg}
+    secrets: [pg]
+    volumes: ["pg:/var/lib/postgresql/data", "./state/initdb.sql:/docker-entrypoint-initdb.d/role.sql:ro"]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "owner", "-d", "ocisync"], interval: 2s, retries: 30}
+
+  # The internal registry.
+  zot:
+    image: ghcr.io/project-zot/zot:v2.1.23@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    command: ["serve", "/state/zot.json"]
+    volumes: ["./state:/state:ro", "./state/zot-data:/var/lib/registry"]
+    networks: {default: {aliases: [zot.test]}}
+    ports: ["127.0.0.1:5000:5000"]
+
+  # An upstream registry to try things with, without the internet.
+  upstream:
+    image: ghcr.io/project-zot/zot:v2.1.23@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    command: ["serve", "/state/upstream.json"]
+    volumes: ["./state:/state:ro", "./state/upstream-data:/var/lib/registry"]
+    networks: {default: {aliases: [upstream.test]}} # a source registry's host needs a dot
+    ports: ["127.0.0.1:5001:5000"]
+
+  # The company directory: olivia, dave, rita, rene, adam and audrey.
+  ldap:
+    image: glauth/glauth:v2.4.0@sha256:b3efd79fc32ac626ad1b18e36ab42fac2e2ac662454582fdfa21cc82efab786b
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    entrypoint: ["/app/glauth", "-c", "/state/glauth.cfg"]
+    volumes: ["./state:/state:ro"]
+
+  # The key service: OpenBao's transit engine, compatible with Vault's.
+  openbao:
+    image: openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    entrypoint: ["bao", "server", "-config=/state/openbao.hcl"]
+    environment: {BAO_ADDR: "https://127.0.0.1:8200", BAO_CACERT: /state/ca.pem, HOME: /tmp}
+    volumes: ["./state:/state:ro", "./state/openbao-data:/var/lib/openbao"]
+    cap_drop: [ALL]
+
+  # Reads mail. http://127.0.0.1:8025
+  mail:
+    image: axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    environment: {MP_SMTP_TLS_CERT: /state/mail.pem, MP_SMTP_TLS_KEY: /state/mail.key}
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    volumes: ["./state:/state:ro"]
+    ports: ["127.0.0.1:8025:8025"]
+
+  # One-off commands: docker compose run --rm tool <command>
+  tool:
+    <<: *app
+    build: {context: ../.., target: oci-sync}
+    restart: "no"
+    profiles: [tool]
+    command: ["keygen"]
+
+  migrate:
+    <<: *app
+    restart: "no"
+    profiles: [tool]
+    command: ["migrate", "oci_sync"]
+    environment: {OCISYNC_DATABASE_URL_FILE: /state/owner.url}
+    volumes: ["./state:/state:ro"]
+    depends_on: {postgres: {condition: service_healthy}}
+
+  api:
+    <<: *app
+    command: ["api"]
+    environment:
+      <<: *common
+      OCISYNC_HPKE_PUBLIC_KEY_FILE: /state/hpke.pub
+      OCISYNC_TLS_CERT: /state/api.pem
+      OCISYNC_TLS_KEY: /state/api.key
+      OCISYNC_LDAP_URL: ldaps://ldap:3893
+      OCISYNC_LDAP_CA_FILE: /state/ca.pem
+      OCISYNC_LDAP_BIND_DN: cn=svc,ou=svc,dc=corp,dc=test
+      OCISYNC_LDAP_BIND_PASSWORD_FILE: /state/ldap.pw
+      OCISYNC_LDAP_BASE_DN: dc=corp,dc=test
+      OCISYNC_LDAP_USER_FILTER: "(&(objectClass=posixAccount)(uid=%s))"
+    volumes: ["./state:/state:ro"]
+    ports: ["127.0.0.1:8443:8443"]
+    depends_on: {postgres: {condition: service_healthy}}
+
+  builder:
+    <<: *app
+    command: ["builder"]
+    environment:
+      <<: *common
+      OCISYNC_HPKE_PRIVATE_KEY_FILE: /state/hpke.key
+      OCISYNC_REGISTRY_USER: oci-sync
+      OCISYNC_REGISTRY_PASSWORD_FILE: /state/zot.pw
+      OCISYNC_REGISTRY_CA_FILE: /state/ca.pem
+      OCISYNC_DATA_DIR: /data
+      OCISYNC_SIGN_VAULT_ADDR: https://openbao:8200
+      OCISYNC_SIGN_VAULT_TOKEN_PATH: /state/openbao.token
+      OCISYNC_SIGN_VAULT_CA_FILE: /state/ca.pem
+      OCISYNC_SMTP_HOST: mail
+      OCISYNC_SMTP_PORT: "1025"
+      OCISYNC_SMTP_FROM: oci-sync@corp.test
+      OCISYNC_SMTP_CA_FILE: /state/ca.pem
+      # A laptop has no corporate proxy. In production, set OCISYNC_PROXY_URL instead.
+      OCISYNC_FEEDS_DIRECT: "true"
+      OCISYNC_MAVEN_DIRECT: "true"
+    volumes: ["./state:/state:ro", "./state/builder-data:/data"]
+    depends_on: {postgres: {condition: service_healthy}}
+
+volumes:
+  pg: {}
+
+secrets:
+  pg: {file: ./state/pg.pw}

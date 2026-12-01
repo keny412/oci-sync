@@ -1,0 +1,175 @@
+{{- $ctx := dict "root" . "component" "builder" -}}
+{{- $name := printf "%s-builder" (include "oci-sync.name" .) -}}
+{{- $p11 := .Values.signing.pkcs11 -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+  {{- with .Values.builder.serviceAccountAnnotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "oci-sync.selector" $ctx | nindent 4 }}
+  ports:
+    - {name: metrics, port: 9090, targetPort: metrics}
+{{- if not .Values.builder.persistence.existingClaim }}
+---
+# Not a volumeClaimTemplate: those can never change, and this must be able to grow.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.builder.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: {requests: {storage: {{ .Values.builder.persistence.size }}}}
+{{- end }}
+---
+# One pod, and never two: a StatefulSet stops the old one before it starts the new.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: {{ $name }}
+  selector:
+    matchLabels: {{- include "oci-sync.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "oci-sync.labels" $ctx | nindent 8 }}
+      {{- with .Values.builder.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext: {{- include "oci-sync.podSecurity" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- if $p11.enabled }}
+      # A sidecar that starts before the builder and stops after it.
+      initContainers:
+        - name: pkcs11
+          image: {{ required "signing.pkcs11.image is required" $p11.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          restartPolicy: Always
+          securityContext: {{- include "oci-sync.containerSecurity" . | nindent 12 }}
+          env:
+            - {name: OCISYNC_P11_SOCKET, value: /run/oci-sync-p11/p11.sock}
+            - {name: OCISYNC_P11_MODULE, value: {{ required "signing.pkcs11.module is required" $p11.module | quote }}}
+            - {name: OCISYNC_P11_PIN_FILE, value: /etc/oci-sync/pin/PIN}
+          resources: {{- toYaml $p11.resources | nindent 12 }}
+          volumeMounts:
+            - {name: p11-socket, mountPath: /run/oci-sync-p11}
+            - {name: p11-pin, mountPath: /etc/oci-sync/pin, readOnly: true}
+            {{- with $p11.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      {{- end }}
+      containers:
+        - name: builder
+          image: {{ include "oci-sync.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [builder]
+          securityContext: {{- include "oci-sync.containerSecurity" . | nindent 12 }}
+          env:
+            {{- $env := fromYaml (include "oci-sync.common" .) }}
+            {{- $_ := set $env "DATA_DIR" "/var/lib/oci-sync" }}
+            {{- $_ := set $env "SCAN_MEMORY_MB" (int .Values.builder.scanMemoryMB) }}
+            {{- $_ := set $env "PROXY_URL" .Values.proxy.url }}
+            {{- $_ := set $env "PROXY_CA_FILE" (include "oci-sync.caPath" .Values.ca.proxy) }}
+            {{- $_ := set $env "REGISTRY_CA_FILE" (include "oci-sync.caPath" .Values.ca.registry) }}
+            {{- $_ := set $env "MAVEN_CA_FILE" (include "oci-sync.caPath" .Values.ca.maven) }}
+            {{- with .Values.signing }}
+            {{- if .vault.addr }}
+            {{- $_ := set $env "SIGN_VAULT_ADDR" .vault.addr }}
+            {{- $_ := set $env "SIGN_VAULT_TOKEN_PATH" (required "signing.vault.tokenPath is required" .vault.tokenPath) }}
+            {{- $_ := set $env "SIGN_VAULT_CA_FILE" (include "oci-sync.caPath" $.Values.ca.signVault) }}
+            {{- end }}
+            {{- if .awsKms }}{{ $_ := set $env "SIGN_AWS_KMS" "true" }}{{ end }}
+            {{- if .azure }}{{ $_ := set $env "SIGN_AZURE" "true" }}{{ end }}
+            {{- if .pkcs11.enabled }}{{ $_ := set $env "SIGN_PKCS11_SOCKET" "/run/oci-sync-p11/p11.sock" }}{{ end }}
+            {{- end }}
+            {{- with .Values.smtp }}
+            {{- if .host }}
+            {{- $_ := set $env "SMTP_HOST" .host }}
+            {{- $_ := set $env "SMTP_PORT" (int .port) }}
+            {{- $_ := set $env "SMTP_TLS" .tls }}
+            {{- $_ := set $env "SMTP_FROM" (required "smtp.from is required" .from) }}
+            {{- $_ := set $env "SMTP_USER" .user }}
+            {{- $_ := set $env "SMTP_CA_FILE" (include "oci-sync.caPath" $.Values.ca.smtp) }}
+            {{- end }}
+            {{- end }}
+            {{- include "oci-sync.env" (mergeOverwrite $env (deepCopy .Values.builder.env)) | nindent 12 }}
+            {{- include "oci-sync.secretEnv" .Values.builder.secretKeys | nindent 12 }}
+            {{- with .Values.builder.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - {name: metrics, containerPort: 9090}
+          {{- include "oci-sync.probes" . | nindent 10 }}
+          resources: {{- toYaml .Values.builder.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/oci-sync}
+            - {name: secret, mountPath: /etc/oci-sync/secret, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            {{- if $p11.enabled }}
+            - {name: p11-socket, mountPath: /run/oci-sync-p11}
+            {{- end }}
+            {{- if .Values.ca.configMap }}
+            - {name: ca, mountPath: /etc/oci-sync/ca, readOnly: true}
+            {{- end }}
+            {{- with .Values.builder.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        {{- include "oci-sync.secretVolume" .Values.builder | nindent 8 }}
+        - name: tmp
+          emptyDir: {sizeLimit: 1Gi}
+        - name: data
+          persistentVolumeClaim: {claimName: {{ .Values.builder.persistence.existingClaim | default (printf "%s-data" $name) }}}
+        {{- if .Values.ca.configMap }}
+        - name: ca
+          configMap: {name: {{ .Values.ca.configMap }}}
+        {{- end }}
+        {{- if $p11.enabled }}
+        - name: p11-socket
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: p11-pin
+          secret: {secretName: {{ required "signing.pkcs11.pinSecret is required" $p11.pinSecret }}, defaultMode: 0440, items: [{key: PIN, path: PIN}]}
+        {{- with $p11.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- end }}
+        {{- with .Values.builder.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.builder.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.builder.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.builder.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

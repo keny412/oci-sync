@@ -1,0 +1,1 @@
+{"type": "helm", "url": "https://kubernetes.github.io/ingress-nginx", "auth": "anonymous", "direct": false}

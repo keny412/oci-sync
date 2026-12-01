@@ -1,0 +1,8 @@
+{
+  "policy": {
+    "mediumFrom": 4, "highFrom": 8, "criticalFrom": 15,
+    "maxMonthsLow": 12, "maxMonthsMedium": 6, "maxMonthsHigh": 3,
+    "secondForKev": true, "secondForCritical": true, "blockUnscannable": true
+  },
+  "rating": {"ignoreCopiedScores": false, "unratedMedium": false}
+}

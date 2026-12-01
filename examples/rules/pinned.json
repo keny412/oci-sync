@@ -1,0 +1,7 @@
+{
+  "registryId": "00000000-0000-0000-0000-000000000001",
+  "repository": "library/busybox",
+  "filter": {"pins": [{"tag": "1.37.0", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]},
+  "cron": "5 4 * * 0",
+  "enabled": true
+}

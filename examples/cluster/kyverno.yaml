@@ -1,0 +1,44 @@
+# Kyverno. It trusts every certificate of these CAs, so sign with a CA used for
+# nothing else. Images from other registries need a policy of their own.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: oci-sync-signed
+spec:
+  background: false
+  rules:
+  - match:
+      any:
+      - resources:
+          kinds:
+          - Pod
+    name: signed-by-oci-sync
+    verifyImages:
+    - attestors:
+      - count: 1
+        entries:
+        - certificates:
+            cert: |
+              -----BEGIN CERTIFICATE-----
+              MIIB+jCCAaCgAwIBAgIUGtWVPUQ3AavmVUbSvwbfndVrikswCgYIKoZIzj0EAwIw
+              STELMAkGA1UEBhMCQ0gxCzAJBgNVBAgMAlpIMRAwDgYDVQQKDAdFeGFtcGxlMRsw
+              GQYDVQQDDBJFeGFtcGxlIHNpZ25pbmcgQ0EwHhcNMjYxMTMwMTY0NDAyWhcNMzYx
+              MTI3MTY0NDAyWjBJMQswCQYDVQQGEwJDSDELMAkGA1UECAwCWkgxEDAOBgNVBAoM
+              B0V4YW1wbGUxGzAZBgNVBAMMEkV4YW1wbGUgc2lnbmluZyBDQTBZMBMGByqGSM49
+              AgEGCCqGSM49AwEHA0IABImg0pXl3ZUGM+LYvMFOV8swXDlMNP5J3jflYvQRtaL4
+              gt/51sGcw9DnZXmmnPiNi0oFmUg47OPqaTX96YRHGYyjZjBkMB0GA1UdDgQWBBTT
+              LRTDLC9horBlECekyM0aUEMcWTAfBgNVHSMEGDAWgBTTLRTDLC9horBlECekyM0a
+              UEMcWTASBgNVHRMBAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwICBDAKBggqhkjO
+              PQQDAgNIADBFAiEAzKPRInq2Gugpy8lVtIcF5jR9KroCrDAGZ7Iwy7qCy08CIGL2
+              RrMiqPZ5787oyTDd0KJZRBrTjKEErRSt/+ln3d5/
+              -----END CERTIFICATE-----
+      failureAction: Enforce
+      imageReferences:
+      - registry.internal/*
+      mutateDigest: true
+      required: true
+      type: Notary
+      verifyDigest: true
+  webhookConfiguration:
+    failurePolicy: Fail
+    timeoutSeconds: 30

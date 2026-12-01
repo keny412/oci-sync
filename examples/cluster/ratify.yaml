@@ -1,0 +1,48 @@
+# Ratify v1, with Gatekeeper.
+apiVersion: config.ratify.deislabs.io/v1beta1
+kind: KeyManagementProvider
+metadata:
+  name: oci-sync
+spec:
+  parameters:
+    contentType: certificate
+    value: |
+      -----BEGIN CERTIFICATE-----
+      MIIB+jCCAaCgAwIBAgIUGtWVPUQ3AavmVUbSvwbfndVrikswCgYIKoZIzj0EAwIw
+      STELMAkGA1UEBhMCQ0gxCzAJBgNVBAgMAlpIMRAwDgYDVQQKDAdFeGFtcGxlMRsw
+      GQYDVQQDDBJFeGFtcGxlIHNpZ25pbmcgQ0EwHhcNMjYxMTMwMTY0NDAyWhcNMzYx
+      MTI3MTY0NDAyWjBJMQswCQYDVQQGEwJDSDELMAkGA1UECAwCWkgxEDAOBgNVBAoM
+      B0V4YW1wbGUxGzAZBgNVBAMMEkV4YW1wbGUgc2lnbmluZyBDQTBZMBMGByqGSM49
+      AgEGCCqGSM49AwEHA0IABImg0pXl3ZUGM+LYvMFOV8swXDlMNP5J3jflYvQRtaL4
+      gt/51sGcw9DnZXmmnPiNi0oFmUg47OPqaTX96YRHGYyjZjBkMB0GA1UdDgQWBBTT
+      LRTDLC9horBlECekyM0aUEMcWTAfBgNVHSMEGDAWgBTTLRTDLC9horBlECekyM0a
+      UEMcWTASBgNVHRMBAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwICBDAKBggqhkjO
+      PQQDAgNIADBFAiEAzKPRInq2Gugpy8lVtIcF5jR9KroCrDAGZ7Iwy7qCy08CIGL2
+      RrMiqPZ5787oyTDd0KJZRBrTjKEErRSt/+ln3d5/
+      -----END CERTIFICATE-----
+  type: inline
+---
+apiVersion: config.ratify.deislabs.io/v1beta1
+kind: Verifier
+metadata:
+  name: verifier-notation
+spec:
+  artifactTypes: application/vnd.cncf.notary.signature
+  name: notation
+  parameters:
+    trustPolicyDoc:
+      trustPolicies:
+      - name: oci-sync
+        registryScopes:
+        - '*'
+        signatureVerification:
+          level: strict
+        trustStores:
+        - ca:oci-sync
+        trustedIdentities:
+        - 'x509.subject: C=CH, ST=ZH, O=Example, CN=OCI Sync 2026'
+      version: "1.0"
+    verificationCertStores:
+      ca:
+        oci-sync:
+        - oci-sync

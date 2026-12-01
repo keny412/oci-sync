@@ -1,0 +1,8 @@
+{
+  "registryId": "00000000-0000-0000-0000-000000000001",
+  "repository": "prometheus/(prometheus|alertmanager|node-exporter)",
+  "repositoryRegex": true,
+  "filter": {"include": ["^v[0-9]+\\.[0-9]+\\.[0-9]+$"], "exclude": ["-rc", "-beta"], "latestN": 2, "maxAgeDays": 365},
+  "cron": "30 1 * * *",
+  "enabled": true
+}

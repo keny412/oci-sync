@@ -1,0 +1,33 @@
+# Built into Kubernetes 1.30+, and needs nothing installed: every image comes from
+# the internal registry, in every namespace but the cluster's own. It says nothing
+# about signatures: apply kyverno.yaml or ratify.yaml as well.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: oci-sync-internal-registry
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system, kube-public, kube-node-lease]}
+    resourceRules:
+      - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods, pods/ephemeralcontainers]}
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image) +
+        (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : []) +
+        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers.map(c, c.image) : []) +
+        (has(object.spec.volumes) ? object.spec.volumes.filter(v, has(v.image)).map(v, v.image.reference) : [])
+  validations:
+    - expression: variables.images.all(i, i.startsWith('registry.internal/'))
+      messageExpression: "'images must come from registry.internal: ' + variables.images.filter(i, !i.startsWith('registry.internal/')).join(', ')"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: oci-sync-internal-registry
+spec:
+  policyName: oci-sync-internal-registry
+  validationActions: [Deny]

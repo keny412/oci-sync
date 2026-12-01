@@ -1,0 +1,15 @@
+OCI Sync {{ .Chart.AppVersion }} is installed.
+
+First sign-in: set the break-glass password, then sign in as that user and grant
+the platform admin role to someone in the directory.
+
+  kubectl -n {{ .Release.Namespace }} exec -i deploy/{{ include "oci-sync.name" . }}-api -- /oci-sync breakglass breakglass
+
+{{- if not .Values.networkPolicy.enabled }}
+
+WARNING: networkPolicy.enabled is false. The builder's egress is not restricted.
+{{- end }}
+{{- if and (not .Values.proxy.url) (not .Values.networkPolicy.builderInternet) }}
+
+WARNING: there is no proxy and no direct egress, so no registry can be reached.
+{{- end }}

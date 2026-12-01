@@ -1,0 +1,7 @@
+{
+  "registryId": "00000000-0000-0000-0000-000000000002",
+  "repository": "ingress-nginx",
+  "filter": {"semver": ">=4.13.0", "latestN": 3},
+  "cron": "10 5 * * 1",
+  "enabled": true
+}

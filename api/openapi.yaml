@@ -1,0 +1,1766 @@
+openapi: 3.0.3
+info:
+  title: OCI Sync API
+  version: 0.1.0
+  description: >
+    Authenticate with a session cookie (POST /auth/login) or an API token
+    (Authorization: Bearer). Anything the caller may not see returns 403.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+  - token: []
+tags: [{name: auth}, {name: projects}, {name: settings}, {name: platform}]
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/LoginRequest'}}}
+      responses:
+        '200': {description: Signed in, headers: {Set-Cookie: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Me'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      responses:
+        '204': {description: Signed out, headers: {Set-Cookie: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      responses:
+        '200': {description: The caller, content: {application/json: {schema: {$ref: '#/components/schemas/Me'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /me/tokens:
+    get:
+      tags: [auth]
+      operationId: listTokens
+      responses:
+        '200': {description: Active tokens, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Token'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [auth]
+      operationId: createToken
+      description: Requires a session. A token cannot create tokens.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateTokenRequest'}}}
+      responses:
+        '201': {description: The secret is shown once, content: {application/json: {schema: {$ref: '#/components/schemas/CreatedToken'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /me/tokens/{tokenId}:
+    delete:
+      tags: [auth]
+      operationId: revokeToken
+      parameters: [{name: tokenId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '204': {description: Revoked}
+        default: {$ref: '#/components/responses/Error'}
+  /projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      description: Projects the caller can open.
+      responses:
+        '200': {description: Projects, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Project'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [projects]
+      operationId: getProject
+      responses:
+        '200': {description: Project, content: {application/json: {schema: {$ref: '#/components/schemas/Project'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/settings:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [settings]
+      operationId: getProjectSettings
+      responses:
+        '200': {description: Settings, content: {application/json: {schema: {$ref: '#/components/schemas/ProjectSettings'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [settings]
+      operationId: updateProjectSettings
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpdateProjectSettings'}}}
+      responses:
+        '200': {description: Settings, content: {application/json: {schema: {$ref: '#/components/schemas/ProjectSettings'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/members:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [settings]
+      operationId: listMembers
+      responses:
+        '200': {description: Members, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Member'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/members/{username}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/Username'}]
+    put:
+      tags: [settings]
+      operationId: putMember
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/MemberRoleRequest'}}}
+      responses:
+        '204': {description: Saved}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [settings]
+      operationId: removeMember
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/registries:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [projects]
+      operationId: listProjectRegistries
+      description: Enabled registries this project allows.
+      responses:
+        '200': {description: Registries, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/RegistryChoice'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/registries/{registryId}/tags:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RegistryId'}]
+    get:
+      tags: [projects]
+      operationId: getRegistryTags
+      description: >
+        Returns the cached tag list. When it is missing or stale a refresh is
+        queued and `refreshing` is true: poll until it is false.
+      parameters:
+        - {name: repository, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
+        - {name: refresh, in: query, schema: {type: boolean, default: false}}
+      responses:
+        '200': {description: Tags, content: {application/json: {schema: {$ref: '#/components/schemas/TagList'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/rules:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [rules]
+      operationId: listRules
+      responses:
+        '200': {description: Rules, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Rule'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [rules]
+      operationId: createRule
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RuleSpec'}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Rule'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/rules/preview:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    post:
+      tags: [rules]
+      operationId: previewRule
+      description: Evaluates a filter against cached tags. Uses the same engine as a run.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PreviewRequest'}}}
+      responses:
+        '200': {description: Preview, content: {application/json: {schema: {$ref: '#/components/schemas/Preview'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/rules/{ruleId}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RuleId'}]
+    get:
+      tags: [rules]
+      operationId: getRule
+      responses:
+        '200': {description: Rule, content: {application/json: {schema: {$ref: '#/components/schemas/Rule'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [rules]
+      operationId: updateRule
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpdateRuleRequest'}}}
+      responses:
+        '200': {description: Saved, content: {application/json: {schema: {$ref: '#/components/schemas/Rule'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [rules]
+      operationId: deleteRule
+      responses:
+        '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/rules/{ruleId}/versions:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RuleId'}]
+    get:
+      tags: [rules]
+      operationId: listRuleVersions
+      responses:
+        '200': {description: Newest first, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/RuleVersion'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/rules/{ruleId}/versions/{version}/restore:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+      - {$ref: '#/components/parameters/RuleId'}
+      - {name: version, in: path, required: true, schema: {type: integer, format: int32, minimum: 1}}
+    post:
+      tags: [rules]
+      operationId: restoreRule
+      description: Saves an old version again, as a new version. It is validated like any other save.
+      responses:
+        '200': {description: Restored, content: {application/json: {schema: {$ref: '#/components/schemas/Rule'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/rules/{ruleId}/run:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RuleId'}]
+    post:
+      tags: [rules]
+      operationId: runRule
+      responses:
+        '202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/RunRef'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/rules/{ruleId}/runs:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RuleId'}]
+    get:
+      tags: [rules]
+      operationId: listRuleRuns
+      responses:
+        '200': {description: 'Newest first, at most 50', content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Run'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/rules/{ruleId}/runs/{runId}:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+      - {$ref: '#/components/parameters/RuleId'}
+      - {name: runId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [rules]
+      operationId: getRuleRun
+      responses:
+        '200': {description: Run, content: {application/json: {schema: {$ref: '#/components/schemas/RunDetail'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/schedule/proposal:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [rules]
+      operationId: proposeSchedule
+      parameters:
+        - {name: registryId, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: repository, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 512}}
+        - {name: preset, in: query, schema: {type: string, enum: [daily, every6h, weekly], default: daily}}
+        - {name: roll, in: query, description: Change it to randomize, schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}}
+      responses:
+        '200': {description: Proposal, content: {application/json: {schema: {$ref: '#/components/schemas/Schedule'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/schedule/description:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [rules]
+      operationId: describeSchedule
+      parameters: [{name: cron, in: query, required: true, schema: {type: string, maxLength: 200}}]
+      responses:
+        '200': {description: A valid schedule, content: {application/json: {schema: {$ref: '#/components/schemas/Schedule'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/dashboard:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [projects]
+      operationId: getDashboard
+      responses:
+        '200': {description: What needs attention, content: {application/json: {schema: {$ref: '#/components/schemas/Dashboard'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/pipeline:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [projects]
+      operationId: getPipeline
+      description: The platform facts every member works with.
+      responses:
+        '200': {description: Facts, content: {application/json: {schema: {$ref: '#/components/schemas/Pipeline'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /search:
+    get:
+      tags: [projects]
+      operationId: search
+      description: Searches only what the caller may open.
+      parameters: [{name: q, in: query, required: true, schema: {type: string, minLength: 2, maxLength: 200}}]
+      responses:
+        '200': {description: Results, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/SearchResult'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/pushes:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [images]
+      operationId: listPushes
+      description: Push history, newest first.
+      parameters:
+        - {name: before, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+        - {name: result, in: query, schema: {type: string, enum: [pushed, not_pushed]}}
+        - {name: search, in: query, schema: {type: string, maxLength: 200}}
+      responses:
+        '200': {description: History, content: {application/json: {schema: {$ref: '#/components/schemas/PushPage'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/images:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [images]
+      operationId: listImages
+      description: The newest state of every tag, per platform.
+      responses:
+        '200': {description: Images, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Image'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/images/{imageId}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/ImageId'}]
+    get:
+      tags: [images]
+      operationId: getImage
+      responses:
+        '200': {description: Image, content: {application/json: {schema: {$ref: '#/components/schemas/ImageDetail'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/images/{imageId}/sbom/{format}:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+      - {$ref: '#/components/parameters/ImageId'}
+      - {name: format, in: path, required: true, schema: {type: string, enum: [spdx, cyclonedx]}}
+    get:
+      tags: [images]
+      operationId: getSBOM
+      responses:
+        '200': {description: SBOM, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/risks/inbox:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [risks]
+      operationId: getRiskInbox
+      description: Every Critical or High finding without a valid entry, with a suggested assessment.
+      responses:
+        '200': {description: Inbox, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/InboxItem'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/risks:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [risks]
+      operationId: listRisks
+      responses:
+        '200': {description: Whitelist, content: {application/json: {schema: {$ref: '#/components/schemas/RiskList'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [risks]
+      operationId: submitRisk
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SubmitRiskRequest'}}}
+      responses:
+        '201': {description: Pending validation, content: {application/json: {schema: {$ref: '#/components/schemas/RiskRef'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/risks/{riskId}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RiskId'}]
+    get:
+      tags: [risks]
+      operationId: getRisk
+      responses:
+        '200': {description: 'Entry with every assessment and decision', content: {application/json: {schema: {$ref: '#/components/schemas/RiskDetail'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/risks/{riskId}/renew:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RiskId'}]
+    post:
+      tags: [risks]
+      operationId: renewRisk
+      description: Files a new pending entry. The old one stays valid until it expires or the new one is validated.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Assessment'}}}
+      responses:
+        '201': {description: Pending validation, content: {application/json: {schema: {$ref: '#/components/schemas/RiskRef'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/risks/{riskId}/withdraw:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RiskId'}]
+    post:
+      tags: [risks]
+      operationId: withdrawRisk
+      description: By the requester or a project owner, while it is pending.
+      responses:
+        '204': {description: Withdrawn}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/risks/{riskId}/decision:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RiskId'}]
+    post:
+      tags: [risks]
+      operationId: decideRisk
+      description: Rejecting a validated entry revokes it.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/DecideRequest'}}}
+      responses:
+        '204': {description: Recorded}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/risk-register.csv:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [risks]
+      operationId: exportRegisterCSV
+      responses:
+        '200': {description: Register, content: {text/csv: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/risk-register.pdf:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [risks]
+      operationId: exportRegisterPDF
+      responses:
+        '200': {description: Register, content: {application/pdf: {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /risks/decisions:
+    get:
+      tags: [risks]
+      operationId: listMyDecisions
+      description: Entries waiting for the caller, over every project whose risks they manage.
+      responses:
+        '200': {description: Entries, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/RiskEntry'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [risks]
+      operationId: bulkValidate
+      description: Validates several entries as they are. Each keeps its own record and can fail on its own.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BulkRequest'}}}
+      responses:
+        '200': {description: One result per entry, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/BulkResult'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/settings/policy:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [settings]
+      operationId: getProjectPolicy
+      responses:
+        '200': {description: Policies, content: {application/json: {schema: {$ref: '#/components/schemas/ProjectPolicy'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [settings]
+      operationId: setProjectPolicy
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Policy'}}}
+      responses:
+        '204': {description: Saved}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [settings]
+      operationId: clearProjectPolicy
+      responses:
+        '204': {description: The platform policy applies}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/settings/notifications:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [settings]
+      operationId: getNotifications
+      responses:
+        '200': {description: Settings, content: {application/json: {schema: {$ref: '#/components/schemas/Notifications'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [settings]
+      operationId: setNotifications
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SetNotificationsRequest'}}}
+      responses:
+        '204': {description: Saved}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/policy:
+    get:
+      tags: [platform]
+      operationId: getPlatformPolicy
+      responses:
+        '200': {description: Policy, content: {application/json: {schema: {$ref: '#/components/schemas/PlatformPolicy'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [platform]
+      operationId: setPlatformPolicy
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PlatformPolicy'}}}
+      responses:
+        '204': {description: Saved}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/signing-tests:
+    post:
+      tags: [platform]
+      operationId: startSigningTest
+      description: Queues a test signature. Saving a key takes its settings from a passed test.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SigningTestRequest'}}}
+      responses:
+        '202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/SigningTest'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/signing-tests/{testId}:
+    parameters: [{name: testId, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      tags: [platform]
+      operationId: getSigningTest
+      responses:
+        '200': {description: Test, content: {application/json: {schema: {$ref: '#/components/schemas/SigningTest'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/signing-keys:
+    get:
+      tags: [platform]
+      operationId: listSigningKeys
+      responses:
+        '200': {description: Keys, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/SigningKey'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [platform]
+      operationId: createSigningKey
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateSigningKeyRequest'}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/SigningKey'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/signing-keys/{keyId}:
+    parameters: [{name: keyId, in: path, required: true, schema: {type: string, format: uuid}}]
+    delete:
+      tags: [platform]
+      operationId: deleteSigningKey
+      responses:
+        '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/signing-keys/{keyId}/activate:
+    parameters: [{name: keyId, in: path, required: true, schema: {type: string, format: uuid}}]
+    post:
+      tags: [platform]
+      operationId: activateSigningKey
+      description: The active key becomes verify-only, and everything it signed is signed again.
+      responses:
+        '200': {description: Activated, content: {application/json: {schema: {$ref: '#/components/schemas/SigningKey'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/trust-tests:
+    post:
+      tags: [platform]
+      operationId: startTrustTest
+      description: Tries a trust policy on synced images in its scope. Saving a policy takes its settings from a passed test.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TrustTestRequest'}}}
+      responses:
+        '202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/TrustTest'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/trust-tests/{testId}:
+    parameters: [{name: testId, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      tags: [platform]
+      operationId: getTrustTest
+      responses:
+        '200': {description: Test, content: {application/json: {schema: {$ref: '#/components/schemas/TrustTest'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/trust-policies:
+    get:
+      tags: [platform]
+      operationId: listTrustPolicies
+      responses:
+        '200': {description: Policies, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/TrustPolicy'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [platform]
+      operationId: createTrustPolicy
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateTrustPolicyRequest'}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/TrustPolicy'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/trust-policies/{policyId}:
+    parameters: [{name: policyId, in: path, required: true, schema: {type: string, format: uuid}}]
+    put:
+      tags: [platform]
+      operationId: updateTrustPolicy
+      description: The settings change only when `testId` names a passed test of this policy.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpdateTrustPolicyRequest'}}}
+      responses:
+        '200': {description: Saved, content: {application/json: {schema: {$ref: '#/components/schemas/TrustPolicy'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [platform]
+      operationId: deleteTrustPolicy
+      responses:
+        '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/trust-export/{format}:
+    parameters: [{name: format, in: path, required: true, schema: {type: string, enum: [kyverno, ratify, notation]}}]
+    get:
+      tags: [platform]
+      operationId: exportTrust
+      description: What the internal cluster's admission controller needs to accept only images signed here.
+      responses:
+        '200': {description: A document to apply, content: {application/yaml: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/firewall:
+    get:
+      tags: [platform]
+      operationId: getFirewall
+      description: Every host the builder needs, from the enabled registries and feeds.
+      responses:
+        '200': {description: Allowlist, content: {application/json: {schema: {$ref: '#/components/schemas/Firewall'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/firewall.csv:
+    get:
+      tags: [platform]
+      operationId: exportFirewall
+      responses:
+        '200': {description: Allowlist, content: {text/csv: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/vuln-feeds:
+    get:
+      tags: [platform]
+      operationId: listFeeds
+      responses:
+        '200': {description: Feeds, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Feed'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/vuln-feeds/{feed}:
+    parameters: [{name: feed, in: path, required: true, schema: {type: string, enum: [trivy-db, trivy-java-db, trivy-checks, osv, nvd, kev, epss]}}]
+    put:
+      tags: [platform]
+      operationId: updateFeed
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpdateFeedRequest'}}}
+      responses:
+        '204': {description: Saved}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/vuln-feeds-refresh:
+    post:
+      tags: [platform]
+      operationId: refreshFeeds
+      responses:
+        '202': {description: Queued}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/cache:
+    get:
+      tags: [platform]
+      operationId: getCache
+      responses:
+        '200': {description: Cache, content: {application/json: {schema: {$ref: '#/components/schemas/Cache'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [platform]
+      operationId: updateCache
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CacheSettings'}}}
+      responses:
+        '204': {description: Saved}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/cache/purge:
+    post:
+      tags: [platform]
+      operationId: purgeCache
+      responses:
+        '202': {description: Queued}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/pull-window:
+    get:
+      tags: [platform]
+      operationId: getPullWindow
+      responses:
+        '200': {description: Window, content: {application/json: {schema: {$ref: '#/components/schemas/PullWindow'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [platform]
+      operationId: setPullWindow
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PullWindow'}}}
+      responses:
+        '200': {description: Window, content: {application/json: {schema: {$ref: '#/components/schemas/PullWindow'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/settings/registries:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [settings]
+      operationId: listRegistryChoices
+      description: Every registry, and whether this project allows it.
+      responses:
+        '200': {description: Registries, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/RegistryChoice'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/settings/registries/{registryId}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/RegistryId'}]
+    put:
+      tags: [settings]
+      operationId: allowRegistry
+      responses:
+        '204': {description: Allowed}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [settings]
+      operationId: disallowRegistry
+      responses:
+        '204': {description: No longer allowed}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/registry-tests:
+    post:
+      tags: [platform]
+      operationId: startRegistryTest
+      description: >
+        Queues a connection test. Saving a registry takes its connection settings
+        from a passed test, so untested settings cannot be saved.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RegistryTestRequest'}}}
+      responses:
+        '202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/RegistryTest'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/registry-tests/{testId}:
+    parameters: [{name: testId, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      tags: [platform]
+      operationId: getRegistryTest
+      responses:
+        '200': {description: Test, content: {application/json: {schema: {$ref: '#/components/schemas/RegistryTest'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/registries:
+    get:
+      tags: [platform]
+      operationId: listRegistries
+      responses:
+        '200': {description: Registries, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Registry'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [platform]
+      operationId: createRegistry
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateRegistryRequest'}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Registry'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/registries/{registryId}:
+    parameters: [{$ref: '#/components/parameters/RegistryId'}]
+    put:
+      tags: [platform]
+      operationId: updateRegistry
+      description: Connection settings change only when `testId` names a passed test of this registry.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpdateRegistryRequest'}}}
+      responses:
+        '200': {description: Saved, content: {application/json: {schema: {$ref: '#/components/schemas/Registry'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [platform]
+      operationId: deleteRegistry
+      responses:
+        '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/projects:
+    get:
+      tags: [platform]
+      operationId: listAllProjects
+      responses:
+        '200': {description: Projects, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Project'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [platform]
+      operationId: createProject
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateProjectRequest'}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Project'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/projects/{projectId}/archived:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    put:
+      tags: [platform]
+      operationId: setProjectArchived
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ArchivedRequest'}}}
+      responses:
+        '200': {description: Project, content: {application/json: {schema: {$ref: '#/components/schemas/Project'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/projects/{projectId}/owners/{username}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/Username'}]
+    put:
+      tags: [platform]
+      operationId: assignProjectOwner
+      description: Recovers a project whose owner has left.
+      responses:
+        '204': {description: Assigned}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/roles:
+    get:
+      tags: [platform]
+      operationId: listPlatformRoles
+      responses:
+        '200': {description: Grants, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/PlatformRoleGrant'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/roles/{role}/{username}:
+    parameters:
+      - {name: role, in: path, required: true, schema: {$ref: '#/components/schemas/PlatformRole'}}
+      - {$ref: '#/components/parameters/Username'}
+    put:
+      tags: [platform]
+      operationId: grantPlatformRole
+      responses:
+        '204': {description: Granted}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [platform]
+      operationId: revokePlatformRole
+      responses:
+        '204': {description: Revoked}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/risk-managers:
+    get:
+      tags: [platform]
+      operationId: listRiskManagers
+      responses:
+        '200': {description: Assignments, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/RiskManagerAssignment'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/risk-managers/{projectId}/{username}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/Username'}]
+    put:
+      tags: [platform]
+      operationId: assignRiskManager
+      responses:
+        '204': {description: Assigned}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [platform]
+      operationId: unassignRiskManager
+      responses:
+        '204': {description: Unassigned}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/audit:
+    parameters: &auditFilters
+      - {name: before, in: query, schema: {type: integer, format: int64}}
+      - {name: projectId, in: query, schema: {type: string, format: uuid}}
+      - {name: actor, in: query, schema: {type: string}}
+      - {name: action, in: query, schema: {type: string}}
+      - {name: since, in: query, schema: {type: string, format: date-time}}
+      - {name: until, in: query, schema: {type: string, format: date-time}}
+      - {name: q, in: query, schema: {type: string, maxLength: 200}}
+    get:
+      tags: [platform]
+      operationId: listAudit
+      parameters: [{name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}]
+      responses:
+        '200': {description: Newest first, content: {application/json: {schema: {$ref: '#/components/schemas/AuditPage'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/audit.csv:
+    parameters: *auditFilters
+    get:
+      tags: [platform]
+      operationId: exportAudit
+      responses:
+        '200': {description: Every matching row, content: {text/csv: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: __Host-ocisync}
+    token: {type: http, scheme: bearer}
+  parameters:
+    ProjectId: {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    RiskId: {name: riskId, in: path, required: true, schema: {type: string, format: uuid}}
+    ImageId: {name: imageId, in: path, required: true, schema: {type: string, format: uuid}}
+    RuleId: {name: ruleId, in: path, required: true, schema: {type: string, format: uuid}}
+    RegistryId: {name: registryId, in: path, required: true, schema: {type: string, format: uuid}}
+    Username: {name: username, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+  responses:
+    Error: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties: {code: {type: string}, message: {type: string}, requestId: {type: string}}
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties: {username: {type: string, maxLength: 128}, password: {type: string, maxLength: 1024}}
+    PlatformRole: {type: string, enum: [platform_admin, auditor]}
+    ProjectRole: {type: string, enum: [owner, developer, read_only]}
+    Me:
+      type: object
+      required: [id, username, displayName, platformRoles, projects]
+      properties:
+        id: {type: string, format: uuid}
+        username: {type: string}
+        displayName: {type: string}
+        platformRoles: {type: array, items: {$ref: '#/components/schemas/PlatformRole'}}
+        projects: {type: array, items: {$ref: '#/components/schemas/ProjectAccess'}}
+    ProjectAccess:
+      type: object
+      required: [projectId, riskManager, canEditRules]
+      properties:
+        projectId: {type: string, format: uuid}
+        canEditRules: {type: boolean, description: A project can restrict editing to its owners}
+        role: {$ref: '#/components/schemas/ProjectRole'}
+        riskManager: {type: boolean}
+    Token:
+      type: object
+      required: [id, name, createdAt, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        lastUsedAt: {type: string, format: date-time}
+    CreateTokenRequest:
+      type: object
+      required: [name, expiresInDays]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        expiresInDays: {type: integer, minimum: 1, maximum: 365}
+    CreatedToken:
+      type: object
+      required: [token, secret]
+      properties: {token: {$ref: '#/components/schemas/Token'}, secret: {type: string}}
+    Project:
+      type: object
+      required: [id, slug, displayName, description, destination, archived, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        displayName: {type: string}
+        description: {type: string}
+        destination: {type: string}
+        archived: {type: boolean}
+        createdAt: {type: string, format: date-time}
+    ProjectSettings:
+      type: object
+      required: [displayName, description, destination, owners, ownersOnlyRules, platformPullWindow]
+      properties:
+        ownersOnlyRules: {type: boolean}
+        pullWindow: {$ref: '#/components/schemas/PullWindow'}
+        platformPullWindow: {$ref: '#/components/schemas/PullWindow'}
+        displayName: {type: string}
+        description: {type: string}
+        destination: {type: string, description: Fixed when the project is created}
+        owners: {type: array, items: {type: string}}
+    UpdateProjectSettings:
+      type: object
+      required: [displayName, description, ownersOnlyRules]
+      properties:
+        ownersOnlyRules: {type: boolean, description: Only owners may edit sync rules}
+        pullWindow: {$ref: '#/components/schemas/PullWindow'}
+        displayName: {type: string, minLength: 1, maxLength: 100}
+        description: {type: string, maxLength: 2000}
+    CreateProjectRequest:
+      type: object
+      required: [slug, displayName, owner]
+      properties:
+        slug: {type: string, minLength: 2, maxLength: 63, pattern: '^[a-z0-9]+([._-][a-z0-9]+)*$'}
+        displayName: {type: string, minLength: 1, maxLength: 100}
+        description: {type: string, maxLength: 2000}
+        owner: {type: string, minLength: 1, maxLength: 128, description: Username of the first owner}
+    ArchivedRequest:
+      type: object
+      required: [archived]
+      properties: {archived: {type: boolean}}
+    Member:
+      type: object
+      required: [userId, username, displayName, role]
+      properties:
+        userId: {type: string, format: uuid}
+        username: {type: string}
+        displayName: {type: string}
+        role: {$ref: '#/components/schemas/ProjectRole'}
+    MemberRoleRequest:
+      type: object
+      required: [role]
+      properties: {role: {$ref: '#/components/schemas/ProjectRole'}}
+    PlatformRoleGrant:
+      type: object
+      required: [userId, username, displayName, role]
+      properties:
+        userId: {type: string, format: uuid}
+        username: {type: string}
+        displayName: {type: string}
+        role: {$ref: '#/components/schemas/PlatformRole'}
+    RiskManagerAssignment:
+      type: object
+      required: [projectId, projectSlug, userId, username, displayName]
+      properties:
+        projectId: {type: string, format: uuid}
+        projectSlug: {type: string}
+        userId: {type: string, format: uuid}
+        username: {type: string}
+        displayName: {type: string}
+    AuditEntry:
+      type: object
+      required: [id, at, actor, authMethod, remoteIp, requestId, scope, action, target]
+      properties:
+        id: {type: integer, format: int64}
+        at: {type: string, format: date-time}
+        actor: {type: string}
+        authMethod: {type: string}
+        remoteIp: {type: string}
+        requestId: {type: string}
+        scope: {type: string, enum: [platform, project]}
+        projectId: {type: string, format: uuid}
+        action: {type: string}
+        target: {type: string}
+        before: {}
+        after: {}
+    AuditPage:
+      type: object
+      required: [entries]
+      properties:
+        entries: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}}
+        next: {type: integer, format: int64, description: Pass as `before` for the next page}
+    RegistryChoice:
+      type: object
+      required: [id, alias, name, type, enabled, allowed]
+      properties:
+        id: {type: string, format: uuid}
+        alias: {type: string}
+        name: {type: string}
+        type: {$ref: '#/components/schemas/RegistryType'}
+        enabled: {type: boolean}
+        allowed: {type: boolean}
+    RegistryType: {type: string, enum: [oci, helm]}
+    RegistryAuth: {type: string, enum: [anonymous, basic, token, ecr, gcp]}
+    TagList:
+      type: object
+      required: [status, tags, refreshing, message]
+      properties:
+        status: {type: string, enum: [pending, ok, not_found, denied, error]}
+        tags: {type: array, items: {type: string}}
+        refreshing: {type: boolean}
+        message: {type: string}
+        fetchedAt: {type: string, format: date-time}
+    RegistryConnection:
+      type: object
+      required: [type, url, auth, direct]
+      properties:
+        type: {$ref: '#/components/schemas/RegistryType'}
+        url: {type: string, minLength: 1, maxLength: 512}
+        auth: {$ref: '#/components/schemas/RegistryAuth'}
+        username: {type: string, maxLength: 256}
+        roleArn: {type: string, maxLength: 600}
+        externalId: {type: string, maxLength: 1224}
+        direct: {type: boolean, description: Skip the platform proxy}
+        allowPrivate: {type: boolean, description: 'Permit private addresses. Direct access only.'}
+        ca: {type: string, maxLength: 65536, description: Custom CA as PEM. Replaces the system CAs.}
+    RegistryTestRequest:
+      type: object
+      required: [connection]
+      properties:
+        connection: {$ref: '#/components/schemas/RegistryConnection'}
+        secret: {type: string, minLength: 1, maxLength: 4000, writeOnly: true, description: Password, token or service account JSON}
+        registryId: {type: string, format: uuid, description: The registry being edited}
+        sampleRepository: {type: string, maxLength: 255, description: Downloads one small blob, to learn the CDN hosts}
+    RegistryTest:
+      type: object
+      required: [id, status, steps, hosts]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [pending, passed, failed]}
+        steps: {type: array, items: {$ref: '#/components/schemas/RegistryTestStep'}}
+        hosts: {type: array, items: {type: string}}
+    RegistryTestStep:
+      type: object
+      required: [name, status, detail]
+      properties:
+        name: {type: string}
+        status: {type: string, enum: [passed, failed, skipped]}
+        detail: {type: string}
+    Registry:
+      type: object
+      required: [id, alias, name, connection, hasSecret, rateLimitPerHour, maxParallelPulls, enabled, hosts, testedAt]
+      properties:
+        id: {type: string, format: uuid}
+        alias: {type: string}
+        name: {type: string}
+        connection: {$ref: '#/components/schemas/RegistryConnection'}
+        hasSecret: {type: boolean}
+        rateLimitPerHour: {type: integer, format: int32}
+        maxParallelPulls: {type: integer, format: int32}
+        enabled: {type: boolean}
+        hosts: {type: array, items: {type: string}, description: Hosts seen, for the firewall allowlist}
+        testedAt: {type: string, format: date-time}
+    CreateRegistryRequest:
+      type: object
+      required: [testId, alias, name, rateLimitPerHour, maxParallelPulls]
+      properties:
+        testId: {type: string, format: uuid}
+        alias: {type: string, maxLength: 63, pattern: '^[a-z0-9]+([._-][a-z0-9]+)*$', description: Path segment under each project. Fixed.}
+        name: {type: string, minLength: 1, maxLength: 100}
+        rateLimitPerHour: {type: integer, format: int32, minimum: 0, maximum: 1000000, description: 0 means unlimited}
+        maxParallelPulls: {type: integer, format: int32, minimum: 1, maximum: 50}
+    UpdateRegistryRequest:
+      type: object
+      required: [name, rateLimitPerHour, maxParallelPulls, enabled]
+      properties:
+        testId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 100}
+        rateLimitPerHour: {type: integer, format: int32, minimum: 0, maximum: 1000000}
+        maxParallelPulls: {type: integer, format: int32, minimum: 1, maximum: 50}
+        enabled: {type: boolean}
+    PullWindow:
+      type: object
+      description: UTC, both ends included. It may wrap past midnight. A project's must lie inside the platform's.
+      required: [start, end]
+      properties:
+        start: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+        end: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+    Pin:
+      type: object
+      required: [tag, digest]
+      properties: {tag: {type: string, maxLength: 128}, digest: {type: string, maxLength: 71}}
+    Filter:
+      type: object
+      properties:
+        include: {type: array, maxItems: 20, items: {type: string, maxLength: 512}}
+        exclude: {type: array, maxItems: 20, items: {type: string, maxLength: 512}}
+        semver: {type: string, maxLength: 256}
+        latestN: {type: integer, minimum: 0, maximum: 1000}
+        maxAgeDays: {type: integer, minimum: 0, maximum: 3650}
+        architectures: {type: array, maxItems: 16, items: {type: string, maxLength: 80}}
+        pins: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/Pin'}}
+    RuleSpec:
+      type: object
+      required: [registryId, repository, filter, cron, enabled]
+      properties:
+        registryId: {type: string, format: uuid}
+        repository: {type: string, minLength: 1, maxLength: 512}
+        repositoryRegex: {type: boolean, default: false, description: The repository is an RE2 pattern matching whole names}
+        filter: {$ref: '#/components/schemas/Filter'}
+        cron: {type: string, minLength: 1, maxLength: 200}
+        enabled: {type: boolean}
+    UpdateRuleRequest:
+      type: object
+      required: [spec, version]
+      properties:
+        spec: {$ref: '#/components/schemas/RuleSpec'}
+        version: {type: integer, format: int32, description: The version being edited. Refused when it is no longer current.}
+    Rule:
+      type: object
+      required: [id, version, spec, registryName, registryAlias, registryUsable, destination, schedule]
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer, format: int32}
+        spec: {$ref: '#/components/schemas/RuleSpec'}
+        registryName: {type: string}
+        registryAlias: {type: string}
+        registryUsable: {type: boolean, description: Enabled, and allowed by this project}
+        destination: {type: string}
+        schedule: {$ref: '#/components/schemas/Schedule'}
+        nextRunAt: {type: string, format: date-time}
+        lastRun: {$ref: '#/components/schemas/Run'}
+    RuleVersion:
+      type: object
+      required: [version, spec, author, createdAt]
+      properties:
+        version: {type: integer, format: int32}
+        spec: {$ref: '#/components/schemas/RuleSpec'}
+        author: {type: string}
+        createdAt: {type: string, format: date-time}
+        restoredFrom: {type: integer, format: int32}
+    Schedule:
+      type: object
+      required: [cron, description, nextRuns]
+      properties:
+        cron: {type: string}
+        description: {type: string}
+        nextRuns: {type: array, items: {type: string, format: date-time}}
+    RunRef:
+      type: object
+      required: [runId]
+      properties: {runId: {type: string, format: uuid}}
+    Run:
+      type: object
+      required: [id, ruleVersion, trigger, status, message, tagsSeen, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        ruleVersion: {type: integer, format: int32}
+        trigger: {type: string, enum: [schedule, manual, risk]}
+        requestedBy: {type: string}
+        status: {type: string, enum: [queued, running, resolved, processing, done, failed]}
+        message: {type: string}
+        tagsSeen: {type: integer, format: int32}
+        items: {type: integer, format: int64, description: Tags selected. Not set on rule cards.}
+        createdAt: {type: string, format: date-time}
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time}
+    RunItem:
+      type: object
+      required: [repository, tag, digest, status, message, blocking]
+      properties:
+        repository: {type: string}
+        tag: {type: string}
+        digest: {type: string}
+        status: {$ref: '#/components/schemas/ItemStatus'}
+        message: {type: string}
+        blocking: {type: integer, format: int32}
+    RunDetail:
+      type: object
+      required: [run, items]
+      properties:
+        run: {$ref: '#/components/schemas/Run'}
+        items: {type: array, items: {$ref: '#/components/schemas/RunItem'}}
+    PreviewRequest:
+      type: object
+      required: [registryId, repository, filter]
+      properties:
+        registryId: {type: string, format: uuid}
+        repository: {type: string, minLength: 1, maxLength: 512}
+        repositoryRegex: {type: boolean, default: false}
+        filter: {$ref: '#/components/schemas/Filter'}
+    Preview:
+      type: object
+      required: [target, auth, state, message, refreshing, tagCount, matchedCount, excludedCount, ignoredCount, matched, excluded, ignored, repositories, suggestions, agePending]
+      properties:
+        target: {type: string, example: docker.io/library/nginx}
+        auth: {$ref: '#/components/schemas/RegistryAuth'}
+        state: {type: string, enum: [uncached, ok, not_found, denied, error]}
+        message: {type: string}
+        refreshing: {type: boolean}
+        cachedAt: {type: string, format: date-time}
+        tagCount: {type: integer}
+        matchedCount: {type: integer}
+        excludedCount: {type: integer}
+        ignoredCount: {type: integer}
+        matched: {type: array, description: 'The first 500, as are the other lists', items: {$ref: '#/components/schemas/PreviewTag'}}
+        excluded: {type: array, items: {$ref: '#/components/schemas/PreviewTag'}}
+        ignored: {type: array, items: {$ref: '#/components/schemas/PreviewTag'}}
+        repositories: {type: array, items: {type: string}, description: Repositories a pattern selects}
+        suggestions: {type: array, items: {$ref: '#/components/schemas/Suggestion'}}
+        agePending: {type: boolean, description: A maximum age applies and is only checked at run time}
+    PreviewTag:
+      type: object
+      required: [repository, tag]
+      properties: {repository: {type: string}, tag: {type: string}, digest: {type: string}, reason: {type: string}}
+    Suggestion:
+      type: object
+      required: [pattern, count, example]
+      properties: {pattern: {type: string}, count: {type: integer}, example: {type: string}}
+    ItemStatus: {type: string, enum: [pending, passed, pushed, blocked, incomplete, untrusted, failed, unsupported]}
+    Counts:
+      type: object
+      required: [critical, high, medium, low, kev]
+      properties: {critical: {type: integer}, high: {type: integer}, medium: {type: integer}, low: {type: integer}, kev: {type: integer}}
+    Image:
+      type: object
+      required: [id, registry, repository, tag, tagDigest, digest, platform, size, status, message, cached, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        registry: {type: string}
+        repository: {type: string}
+        tag: {type: string}
+        tagDigest: {type: string}
+        digest: {type: string}
+        platform: {type: string}
+        size: {type: integer, format: int64}
+        status: {$ref: '#/components/schemas/ItemStatus'}
+        message: {type: string}
+        cached: {type: boolean}
+        counts: {$ref: '#/components/schemas/Counts'}
+        scannedAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    Finding:
+      type: object
+      required: [id, family, package, version, severity, rated, sources, kev]
+      properties:
+        id: {type: string}
+        aliases: {type: array, items: {type: string}}
+        family: {type: string}
+        package: {type: string}
+        binaries: {type: array, items: {type: string}}
+        version: {type: string}
+        fixed: {type: string}
+        severity: {type: string, enum: [unknown, low, medium, high, critical]}
+        rated: {type: boolean, description: 'False when no source rated it. It then counts as High.'}
+        sources: {type: array, items: {type: string}}
+        title: {type: string}
+        cvss: {type: number, format: double}
+        cwe: {type: array, items: {type: string}}
+        kev: {type: boolean}
+        epss: {type: number, format: double}
+        decision: {$ref: '#/components/schemas/FindingDecision'}
+    FindingDecision:
+      type: object
+      required: [entryId, status, expiresOn, comment, covers]
+      properties:
+        entryId: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/RiskStatus'}
+        expiresOn: {type: string, format: date}
+        comment: {type: string}
+        covers: {type: boolean, description: Whether it lets this finding through the gate today}
+    Unscannable:
+      type: object
+      required: [path, reason]
+      properties: {path: {type: string}, reason: {type: string}}
+    ImageDetail:
+      type: object
+      required: [id, repository, digest, platform, size, complete, reasons, findings, unscannable, misconfigurations, signatures]
+      properties:
+        id: {type: string, format: uuid}
+        repository: {type: string}
+        digest: {type: string}
+        platform: {type: string}
+        size: {type: integer, format: int64}
+        complete: {type: boolean}
+        reasons: {type: array, items: {type: string}}
+        findings: {type: array, items: {$ref: '#/components/schemas/Finding'}}
+        unscannable: {type: array, items: {$ref: '#/components/schemas/Unscannable'}}
+        misconfigurations: {type: array, items: {$ref: '#/components/schemas/Misconfiguration'}, description: Charts only. They never block.}
+        unchecked: {type: string, description: Why a chart could not be checked for misconfigurations}
+        signatures: {type: array, items: {$ref: '#/components/schemas/ImageSignature'}}
+        scannedAt: {type: string, format: date-time}
+    Feed:
+      type: object
+      required: [name, enabled, maxAgeHours, stale, records, message]
+      properties:
+        name: {type: string}
+        enabled: {type: boolean}
+        maxAgeHours: {type: integer, format: int32}
+        updatedAt: {type: string, format: date-time, description: When the data was made}
+        fetchedAt: {type: string, format: date-time}
+        checkedAt: {type: string, format: date-time}
+        stale: {type: boolean}
+        records: {type: integer, format: int64}
+        message: {type: string, description: Why the last update failed}
+    UpdateFeedRequest:
+      type: object
+      required: [enabled, maxAgeHours]
+      properties: {enabled: {type: boolean}, maxAgeHours: {type: integer, format: int32, minimum: 1, maximum: 8760}}
+    CacheSettings:
+      type: object
+      required: [quotaGb, retentionDays]
+      properties:
+        quotaGb: {type: integer, format: int32, minimum: 1, maximum: 1000000}
+        retentionDays: {type: integer, format: int32, minimum: 1, maximum: 365}
+    Cache:
+      type: object
+      required: [settings, usedBytes, nearQuota, images, layers, hits, misses, bytesSaved]
+      properties:
+        settings: {$ref: '#/components/schemas/CacheSettings'}
+        usedBytes: {type: integer, format: int64}
+        nearQuota: {type: boolean, description: At 90% or more}
+        images: {type: integer, format: int64}
+        layers: {type: integer, format: int64}
+        oldest: {type: string, format: date-time}
+        hits: {type: integer, format: int64}
+        misses: {type: integer, format: int64}
+        bytesSaved: {type: integer, format: int64}
+    RiskLevel: {type: string, enum: [low, medium, high, critical]}
+    RiskStatus: {type: string, enum: [pending, pending_second, validated, rejected, expired, superseded, withdrawn]}
+    Assessment:
+      type: object
+      required: [exposure, likelihood, impact, treatment, justification, expiresOn]
+      properties:
+        exposure: {type: string, enum: [internet, internal, isolated]}
+        likelihood: {type: integer, minimum: 1, maximum: 5, description: After mitigations}
+        impact: {type: integer, minimum: 1, maximum: 5}
+        mitigations: {type: string, maxLength: 4000}
+        treatment: {type: string, enum: [accept, mitigate, until_fix]}
+        justification: {type: string, maxLength: 4000}
+        expiresOn: {type: string, format: date}
+    SubmitRiskRequest:
+      type: object
+      required: [registryId, repository, vuln, family, package, version, assessment]
+      properties:
+        registryId: {type: string, format: uuid}
+        repository: {type: string, minLength: 1, maxLength: 255}
+        vuln: {type: string, minLength: 1, maxLength: 100}
+        family: {type: string, minLength: 1, maxLength: 50}
+        package: {type: string, minLength: 1, maxLength: 500}
+        version: {type: string, minLength: 1, maxLength: 300}
+        assessment: {$ref: '#/components/schemas/Assessment'}
+    RiskRef:
+      type: object
+      required: [riskId]
+      properties: {riskId: {type: string, format: uuid}}
+    RiskEntry:
+      type: object
+      required: [id, projectId, projectSlug, registryId, registry, repository, vuln, family, package, version, severity, kev, status, assessment, score, level, byManager, requester, createdAt, validators, lastComment, needsSecond]
+      properties:
+        id: {type: string, format: uuid}
+        projectId: {type: string, format: uuid}
+        projectSlug: {type: string}
+        registryId: {type: string, format: uuid}
+        registry: {type: string}
+        repository: {type: string}
+        vuln: {type: string}
+        family: {type: string}
+        package: {type: string}
+        version: {type: string}
+        fixed: {type: string}
+        severity: {type: string, enum: [high, critical]}
+        kev: {type: boolean}
+        status: {$ref: '#/components/schemas/RiskStatus'}
+        assessment: {$ref: '#/components/schemas/Assessment'}
+        score: {type: integer}
+        level: {$ref: '#/components/schemas/RiskLevel'}
+        byManager: {type: boolean, description: A risk manager adjusted the assessment}
+        requester: {type: string}
+        createdAt: {type: string, format: date-time}
+        validators: {type: array, items: {type: string}}
+        lastComment: {type: string}
+        needsSecond: {type: boolean}
+        renews: {type: string, format: uuid}
+    RiskList:
+      type: object
+      required: [entries, counters]
+      properties:
+        entries: {type: array, items: {$ref: '#/components/schemas/RiskEntry'}}
+        counters:
+          type: object
+          required: [pending, validated, expiring, expiredOrRejected]
+          properties: {pending: {type: integer}, validated: {type: integer}, expiring: {type: integer, description: Within 30 days}, expiredOrRejected: {type: integer}}
+    AssessmentVersion:
+      type: object
+      required: [version, author, byManager, assessment, score, level, createdAt]
+      properties:
+        version: {type: integer, format: int32}
+        author: {type: string}
+        byManager: {type: boolean}
+        assessment: {$ref: '#/components/schemas/Assessment'}
+        score: {type: integer}
+        level: {$ref: '#/components/schemas/RiskLevel'}
+        createdAt: {type: string, format: date-time}
+    RiskDecision:
+      type: object
+      required: [actor, action, comment, createdAt]
+      properties:
+        actor: {type: string}
+        action: {type: string, enum: [submitted, validated, rejected, withdrawn, superseded]}
+        comment: {type: string}
+        createdAt: {type: string, format: date-time}
+    RiskDetail:
+      type: object
+      required: [entry, assessments, decisions]
+      properties:
+        entry: {$ref: '#/components/schemas/RiskEntry'}
+        assessments: {type: array, items: {$ref: '#/components/schemas/AssessmentVersion'}}
+        decisions: {type: array, items: {$ref: '#/components/schemas/RiskDecision'}}
+    DecideRequest:
+      type: object
+      required: [action, comment]
+      properties:
+        action: {type: string, enum: [validate, reject]}
+        comment: {type: string, minLength: 1, maxLength: 4000}
+        likelihood: {type: integer, minimum: 1, maximum: 5}
+        impact: {type: integer, minimum: 1, maximum: 5}
+    BulkRequest:
+      type: object
+      required: [entries, comment]
+      properties:
+        entries: {type: array, minItems: 1, maxItems: 200, items: {type: string, format: uuid}}
+        comment: {type: string, minLength: 1, maxLength: 4000}
+    BulkResult:
+      type: object
+      required: [riskId, ok]
+      properties: {riskId: {type: string, format: uuid}, ok: {type: boolean}, message: {type: string}}
+    Place:
+      type: object
+      required: [tag, platform, imageId]
+      properties: {tag: {type: string}, platform: {type: string}, imageId: {type: string, format: uuid}}
+    InboxItem:
+      type: object
+      required: [registryId, registry, repository, vuln, family, package, version, severity, rated, kev, sources, why, places, suggested]
+      properties:
+        registryId: {type: string, format: uuid}
+        registry: {type: string}
+        repository: {type: string}
+        vuln: {type: string}
+        family: {type: string}
+        package: {type: string}
+        version: {type: string}
+        severity: {type: string, enum: [high, critical]}
+        rated: {type: boolean}
+        kev: {type: boolean}
+        epss: {type: number, format: double}
+        fixed: {type: string}
+        title: {type: string}
+        sources: {type: array, items: {type: string}}
+        why: {type: string, enum: [new, expired, rejected, worse, needs_second]}
+        places: {type: array, items: {$ref: '#/components/schemas/Place'}}
+        entryId: {type: string, format: uuid, description: The entry the suggestion was taken from}
+        suggested: {$ref: '#/components/schemas/Assessment'}
+    Dashboard:
+      type: object
+      required: [inRegistry, blocked, incomplete, untrusted, failed, pendingValidations, critical, high, kev, recent, upcoming, feeds, expiring, trend]
+      properties:
+        inRegistry: {type: integer, format: int64, description: Tags in the internal registry}
+        blocked: {type: integer, format: int64}
+        incomplete: {type: integer, format: int64}
+        untrusted: {type: integer, format: int64}
+        failed: {type: integer, format: int64}
+        pendingValidations: {type: integer}
+        critical: {type: integer, description: 'Distinct findings in current versions, accepted or not'}
+        high: {type: integer}
+        kev: {type: integer, description: Distinct known exploited vulnerabilities}
+        recent: {type: array, items: {$ref: '#/components/schemas/RecentRun'}}
+        upcoming: {type: array, items: {$ref: '#/components/schemas/UpcomingRun'}}
+        feeds: {type: array, items: {$ref: '#/components/schemas/FeedAge'}}
+        expiring: {type: array, items: {$ref: '#/components/schemas/RiskEntry'}, description: 'Acceptances that expire within 30 days, soonest first'}
+        trend: {type: array, items: {$ref: '#/components/schemas/TrendDay'}, description: The last 30 days}
+    RecentRun:
+      type: object
+      required: [id, ruleId, registry, repository, trigger, status, createdAt, items, pushed, blocked]
+      properties:
+        id: {type: string, format: uuid}
+        ruleId: {type: string, format: uuid}
+        registry: {type: string}
+        repository: {type: string}
+        trigger: {type: string, enum: [schedule, manual, risk]}
+        status: {type: string, enum: [queued, running, resolved, processing, done, failed]}
+        createdAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time}
+        items: {type: integer, format: int64}
+        pushed: {type: integer, format: int64}
+        blocked: {type: integer, format: int64}
+    UpcomingRun:
+      type: object
+      required: [ruleId, registry, repository, at]
+      properties:
+        ruleId: {type: string, format: uuid}
+        registry: {type: string}
+        repository: {type: string}
+        at: {type: string, format: date-time}
+    FeedAge:
+      type: object
+      required: [name, enabled, stale]
+      properties:
+        name: {type: string}
+        enabled: {type: boolean}
+        stale: {type: boolean}
+        updatedAt: {type: string, format: date-time}
+    TrendDay:
+      type: object
+      required: [day, images, critical, high]
+      properties:
+        day: {type: string, format: date}
+        images: {type: integer, format: int64, description: Images that had been scanned}
+        critical: {type: integer, format: int64}
+        high: {type: integer, format: int64}
+    Pipeline:
+      type: object
+      required: [cache, policy, signing]
+      properties:
+        cache: {$ref: '#/components/schemas/CacheSettings'}
+        policy: {$ref: '#/components/schemas/Policy'}
+        signing: {type: boolean, description: Whether a signing key is active}
+    SearchResult:
+      type: object
+      required: [kind, id, title, detail]
+      properties:
+        kind: {type: string, enum: [project, rule, image, finding, risk, registry]}
+        id: {type: string, format: uuid}
+        projectId: {type: string, format: uuid}
+        title: {type: string}
+        detail: {type: string}
+    Firewall:
+      type: object
+      required: [entries, notes]
+      properties:
+        entries: {type: array, items: {$ref: '#/components/schemas/FirewallEntry'}}
+        notes: {type: array, items: {type: string}, description: Why the list may not be complete yet}
+    FirewallEntry:
+      type: object
+      required: [host, port, route, purposes, basis]
+      properties:
+        host: {type: string}
+        port: {type: integer}
+        route: {type: string, enum: [proxy, direct]}
+        purposes: {type: array, items: {type: string}}
+        basis: {type: string, enum: [observed, configured, documented], description: 'Seen in real use, read from the configuration, or known from the provider''s documentation'}
+    SigningSource: {type: string, enum: [vault, pkcs11, awskms, azurekv]}
+    SigningTestRequest:
+      type: object
+      required: [source, ref, chain]
+      properties:
+        source: {$ref: '#/components/schemas/SigningSource'}
+        ref: {type: string, minLength: 1, maxLength: 512, description: 'Where the key is. Vault: mount/key or mount/key@version. PKCS#11: token label/key label. AWS KMS: an ARN. Azure Key Vault: a key version URL.'}
+        chain: {type: string, minLength: 1, maxLength: 65536, description: 'PEM certificates, leaf first'}
+    SigningTest:
+      type: object
+      required: [id, status, message]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [pending, passed, failed]}
+        message: {type: string}
+    CreateSigningKeyRequest:
+      type: object
+      required: [testId, name, activate]
+      properties:
+        testId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 64}
+        activate: {type: boolean, description: Active now instead of staged}
+    SigningKey:
+      type: object
+      required: [id, name, source, ref, chain, subject, thumbprint, state, validFrom, validUntil, expiresSoon, signed, pending, testedAt, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        source: {$ref: '#/components/schemas/SigningSource'}
+        ref: {type: string}
+        chain: {type: string}
+        subject: {type: string}
+        thumbprint: {type: string, description: SHA-256 of the certificate}
+        state: {type: string, enum: [staged, active, verify_only]}
+        validFrom: {type: string, format: date-time}
+        validUntil: {type: string, format: date-time}
+        expiresSoon: {type: boolean, description: Within 60 days}
+        signed: {type: integer, format: int64, description: Images in the internal registry that it signed}
+        pending: {type: integer, format: int64, description: Those the active key has not signed yet. The key can be deleted at zero.}
+        testedAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+        activatedAt: {type: string, format: date-time}
+    TrustSpec:
+      type: object
+      required: [method, scope, enforcement]
+      properties:
+        method: {type: string, enum: [cosign_key, cosign_keyless, notation]}
+        scope: {type: string, minLength: 1, maxLength: 512, description: 'RE2 pattern for the whole registry/repository'}
+        enforcement: {type: string, enum: [required, audit]}
+        publicKey: {type: string, maxLength: 65536}
+        identity: {type: string, maxLength: 512, description: RE2 pattern for the whole identity}
+        issuer: {type: string, maxLength: 512}
+        trustedRoot: {type: string, maxLength: 262144, description: Sigstore trusted_root.json. It is never downloaded.}
+        ca: {type: string, maxLength: 262144}
+        identities: {type: array, maxItems: 50, items: {type: string, maxLength: 512}, description: 'x509.subject: patterns; empty accepts any certificate of the CA'}
+    TrustTestRequest:
+      type: object
+      required: [spec]
+      properties:
+        policyId: {type: string, format: uuid}
+        spec: {$ref: '#/components/schemas/TrustSpec'}
+    TrustTest:
+      type: object
+      required: [id, status, message, samples]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [pending, passed, failed]}
+        message: {type: string}
+        samples: {type: array, items: {$ref: '#/components/schemas/TrustSample'}}
+    TrustSample:
+      type: object
+      required: [image, ok, detail]
+      properties: {image: {type: string}, ok: {type: boolean}, detail: {type: string}}
+    TrustPolicy:
+      type: object
+      required: [id, name, spec, enabled, testedAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        spec: {$ref: '#/components/schemas/TrustSpec'}
+        enabled: {type: boolean}
+        testedAt: {type: string, format: date-time}
+    CreateTrustPolicyRequest:
+      type: object
+      required: [testId, name]
+      properties:
+        testId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 64}
+    UpdateTrustPolicyRequest:
+      type: object
+      required: [name, enabled]
+      properties:
+        testId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 64}
+        enabled: {type: boolean}
+    Push:
+      type: object
+      required: [id, registry, repository, tag, source, result, reason, createdAt, runId]
+      properties:
+        id: {type: integer, format: int64}
+        registry: {type: string}
+        repository: {type: string}
+        tag: {type: string}
+        source: {type: string, description: The upstream digest}
+        result: {type: string, enum: [pushed, not_pushed]}
+        reason: {type: string}
+        destination: {type: string}
+        digest: {type: string, description: What was pushed. It differs from the source for a platform of an index or a repackaged chart.}
+        key: {type: string}
+        signature: {type: string}
+        upstream: {type: string, description: What was found about upstream signatures}
+        repackaged: {type: boolean}
+        runId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+    PushPage:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Push'}}
+        next: {type: integer, format: int64, description: Pass as `before` for older rows}
+    Misconfiguration:
+      type: object
+      required: [id, title, severity, file, message]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        severity: {type: string, enum: [unknown, low, medium, high, critical]}
+        file: {type: string}
+        resource: {type: string}
+        message: {type: string}
+    ImageSignature:
+      type: object
+      required: [destination, digest, key, keyState, signature, signedAt]
+      properties:
+        destination: {type: string}
+        digest: {type: string}
+        key: {type: string}
+        keyState: {type: string, enum: [staged, active, verify_only]}
+        signature: {type: string}
+        signedAt: {type: string, format: date-time}
+    Policy:
+      type: object
+      required: [mediumFrom, highFrom, criticalFrom, maxMonthsLow, maxMonthsMedium, maxMonthsHigh, secondForKev, secondForCritical, blockUnscannable]
+      properties:
+        mediumFrom: {type: integer}
+        highFrom: {type: integer}
+        criticalFrom: {type: integer}
+        maxMonthsLow: {type: integer}
+        maxMonthsMedium: {type: integer}
+        maxMonthsHigh: {type: integer}
+        secondForKev: {type: boolean}
+        secondForCritical: {type: boolean}
+        blockUnscannable: {type: boolean}
+    ProjectPolicy:
+      type: object
+      required: [platform, effective]
+      properties:
+        platform: {$ref: '#/components/schemas/Policy'}
+        project: {$ref: '#/components/schemas/Policy'}
+        effective: {$ref: '#/components/schemas/Policy'}
+    Rating:
+      type: object
+      description: Both loosen the gate, and are off by default.
+      required: [ignoreCopiedScores, unratedMedium]
+      properties:
+        ignoreCopiedScores: {type: boolean, description: Scores that Debian, Ubuntu and Alpine only pass on count no more than NVD's}
+        unratedMedium: {type: boolean, description: Findings nobody rates do not block}
+    PlatformPolicy:
+      type: object
+      required: [policy, rating]
+      properties:
+        policy: {$ref: '#/components/schemas/Policy'}
+        rating: {$ref: '#/components/schemas/Rating'}
+    NotificationEvent: {type: string, enum: [risk_submitted, risk_validated, risk_rejected, risk_expiring, image_blocked]}
+    Notifications:
+      type: object
+      required: [emails, hasWebhook, events]
+      properties:
+        emails: {type: array, items: {type: string}}
+        hasWebhook: {type: boolean}
+        events: {type: array, items: {$ref: '#/components/schemas/NotificationEvent'}}
+    SetNotificationsRequest:
+      type: object
+      required: [emails, events]
+      properties:
+        emails: {type: array, maxItems: 20, items: {type: string, maxLength: 254}}
+        events: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/NotificationEvent'}}
+        webhook: {type: string, maxLength: 2000, writeOnly: true, description: 'Write-only. Leave out to keep it, empty to remove it.'}

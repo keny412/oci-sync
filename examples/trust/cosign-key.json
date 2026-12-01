@@ -1,0 +1,6 @@
+{
+  "method": "cosign_key",
+  "scope": "registry\\.vendor\\.example/.*",
+  "enforcement": "required",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwRGnRK325dsANMP/ukU7mtZc5XeO\nY1Kbj2JztLjkR9vyIqMBdm1/EyS1b/wgYMjOF3hZuxmKS0xz6TMTKtc1YA==\n-----END PUBLIC KEY-----\n"
+}

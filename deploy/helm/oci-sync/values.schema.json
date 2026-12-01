@@ -1,0 +1,641 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "global": {
+   "type": "object"
+  },
+  "image": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "repository": {
+     "type": "string",
+     "minLength": 1
+    },
+    "tag": {
+     "type": "string"
+    },
+    "digest": {
+     "type": "string",
+     "pattern": "^(sha256:[a-f0-9]{64})?$"
+    },
+    "pullPolicy": {
+     "enum": [
+      "Always",
+      "IfNotPresent",
+      "Never"
+     ]
+    }
+   }
+  },
+  "imagePullSecrets": {
+   "type": "array"
+  },
+  "registryHost": {
+   "type": "string",
+   "minLength": 1,
+   "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$"
+  },
+  "secretsProvider": {
+   "enum": [
+    "hpke",
+    "vault",
+    "awskms"
+   ]
+  },
+  "vault": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "addr": {
+     "type": "string",
+     "pattern": "^(https://.+)?$"
+    },
+    "mount": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "tokenPath": {
+     "type": "string"
+    }
+   }
+  },
+  "kms": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "keyId": {
+     "type": "string"
+    },
+    "region": {
+     "type": "string"
+    }
+   }
+  },
+  "proxy": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "url": {
+     "type": "string",
+     "pattern": "^(https?://[^@]+)?$"
+    }
+   }
+  },
+  "ca": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "configMap": {
+     "type": "string"
+    },
+    "registry": {
+     "type": "string"
+    },
+    "proxy": {
+     "type": "string"
+    },
+    "ldap": {
+     "type": "string"
+    },
+    "vault": {
+     "type": "string"
+    },
+    "signVault": {
+     "type": "string"
+    },
+    "maven": {
+     "type": "string"
+    },
+    "smtp": {
+     "type": "string"
+    }
+   }
+  },
+  "ldap": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "url": {
+     "type": "string",
+     "pattern": "^(ldaps?://.+)?$"
+    },
+    "bindDN": {
+     "type": "string"
+    },
+    "baseDN": {
+     "type": "string"
+    },
+    "userFilter": {
+     "type": "string",
+     "pattern": "%s"
+    },
+    "usernameAttr": {
+     "type": "string"
+    },
+    "displayNameAttr": {
+     "type": "string"
+    },
+    "emailAttr": {
+     "type": "string"
+    }
+   }
+  },
+  "api": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "podAnnotations": {
+     "type": "object"
+    },
+    "serviceAccountAnnotations": {
+     "type": "object"
+    },
+    "extraVolumes": {
+     "type": "array"
+    },
+    "extraVolumeMounts": {
+     "type": "array"
+    },
+    "nodeSelector": {
+     "type": "object"
+    },
+    "tolerations": {
+     "type": "array"
+    },
+    "affinity": {
+     "type": "object"
+    },
+    "resources": {
+     "type": "object"
+    },
+    "env": {
+     "type": "object",
+     "propertyNames": {
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+     },
+     "additionalProperties": {
+      "type": [
+       "string",
+       "number",
+       "boolean"
+      ]
+     }
+    },
+    "extraEnv": {
+     "type": "array"
+    },
+    "existingSecret": {
+     "type": "string",
+     "minLength": 1
+    },
+    "secretKeys": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+     },
+     "uniqueItems": true
+    },
+    "replicas": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "tlsSecret": {
+     "type": "string",
+     "minLength": 1
+    },
+    "trustedProxies": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "/[0-9]{1,3}$"
+     }
+    },
+    "service": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "enum": [
+        "ClusterIP",
+        "NodePort",
+        "LoadBalancer"
+       ]
+      },
+      "port": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "annotations": {
+       "type": "object"
+      }
+     }
+    },
+    "ingress": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "enabled": {
+       "type": "boolean"
+      },
+      "className": {
+       "type": "string"
+      },
+      "host": {
+       "type": "string"
+      },
+      "tlsSecret": {
+       "type": "string"
+      },
+      "annotations": {
+       "type": "object"
+      }
+     }
+    }
+   }
+  },
+  "builder": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "podAnnotations": {
+     "type": "object"
+    },
+    "serviceAccountAnnotations": {
+     "type": "object"
+    },
+    "extraVolumes": {
+     "type": "array"
+    },
+    "extraVolumeMounts": {
+     "type": "array"
+    },
+    "nodeSelector": {
+     "type": "object"
+    },
+    "tolerations": {
+     "type": "array"
+    },
+    "affinity": {
+     "type": "object"
+    },
+    "resources": {
+     "type": "object"
+    },
+    "env": {
+     "type": "object",
+     "propertyNames": {
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+     },
+     "additionalProperties": {
+      "type": [
+       "string",
+       "number",
+       "boolean"
+      ]
+     }
+    },
+    "extraEnv": {
+     "type": "array"
+    },
+    "existingSecret": {
+     "type": "string",
+     "minLength": 1
+    },
+    "secretKeys": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+     },
+     "uniqueItems": true
+    },
+    "persistence": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "size": {
+       "type": "string"
+      },
+      "storageClass": {
+       "type": "string"
+      },
+      "existingClaim": {
+       "type": "string"
+      }
+     }
+    },
+    "scanMemoryMB": {
+     "type": "integer",
+     "minimum": 512
+    }
+   }
+  },
+  "signing": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "vault": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "addr": {
+       "type": "string",
+       "pattern": "^(https://.+)?$"
+      },
+      "tokenPath": {
+       "type": "string"
+      }
+     }
+    },
+    "awsKms": {
+     "type": "boolean"
+    },
+    "azure": {
+     "type": "boolean"
+    },
+    "pkcs11": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "enabled": {
+       "type": "boolean"
+      },
+      "image": {
+       "type": "string"
+      },
+      "module": {
+       "type": "string"
+      },
+      "pinSecret": {
+       "type": "string"
+      },
+      "extraVolumes": {
+       "type": "array"
+      },
+      "extraVolumeMounts": {
+       "type": "array"
+      },
+      "resources": {
+       "type": "object"
+      }
+     }
+    }
+   }
+  },
+  "smtp": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "host": {
+     "type": "string"
+    },
+    "port": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "tls": {
+     "enum": [
+      "starttls",
+      "implicit"
+     ]
+    },
+    "from": {
+     "type": "string"
+    },
+    "user": {
+     "type": "string"
+    }
+   }
+  },
+  "migrate": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "existingSecret": {
+     "type": "string",
+     "minLength": 1
+    },
+    "appRole": {
+     "type": "string",
+     "pattern": "^[a-z_][a-z0-9_]*$"
+    },
+    "resources": {
+     "type": "object"
+    }
+   }
+  },
+  "networkPolicy": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "ingressFrom": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "minProperties": 1
+     }
+    },
+    "metricsFrom": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "minProperties": 1
+     }
+    },
+    "dns": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "minProperties": 1
+     }
+    },
+    "builderInternet": {
+     "type": "boolean"
+    },
+    "postgres": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "to": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "minProperties": 1
+       }
+      },
+      "ports": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+       }
+      }
+     }
+    },
+    "registry": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "to": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "minProperties": 1
+       }
+      },
+      "ports": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+       }
+      }
+     }
+    },
+    "proxy": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "to": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "minProperties": 1
+       }
+      },
+      "ports": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+       }
+      }
+     }
+    },
+    "ldap": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "to": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "minProperties": 1
+       }
+      },
+      "ports": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+       }
+      }
+     }
+    },
+    "vault": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "to": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "minProperties": 1
+       }
+      },
+      "ports": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+       }
+      }
+     }
+    },
+    "smtp": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "to": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "minProperties": 1
+       }
+      },
+      "ports": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+       }
+      }
+     }
+    }
+   }
+  },
+  "podMonitor": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "interval": {
+     "type": "string"
+    },
+    "labels": {
+     "type": "object"
+    }
+   }
+  },
+  "prometheusRule": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "labels": {
+     "type": "object"
+    }
+   }
+  },
+  "podDisruptionBudget": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   }
+  },
+  "priorityClassName": {
+   "type": "string"
+  }
+ },
+ "$schema": "http://json-schema.org/draft-07/schema#"
+}

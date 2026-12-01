@@ -1,0 +1,7 @@
+{
+  "registryId": "00000000-0000-0000-0000-000000000001",
+  "repository": "library/nginx",
+  "filter": {"include": ["^1\\.(29|30)\\.[0-9]+-alpine$"], "latestN": 5},
+  "cron": "17 3 * * *",
+  "enabled": true
+}

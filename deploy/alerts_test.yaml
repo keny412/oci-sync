@@ -1,0 +1,119 @@
+# promtool test rules deploy/alerts_test.yaml
+rule_files: [helm/oci-sync/files/alerts.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a healthy installation is quiet
+    interval: 1m
+    input_series:
+      - {series: ocisync_cache_quota_bytes, values: 100x3000}
+      - {series: ocisync_cache_used_bytes, values: 50x3000}
+      - {series: ocisync_signing_key_active, values: 1x3000}
+      - {series: 'ocisync_signing_key_expiry_seconds{key="k",state="active"}', values: 31536000x3000}
+      - {series: 'ocisync_signing_key_expiry_seconds{key="old",state="verify_only"}', values: -1x3000}
+      - {series: 'ocisync_resign_pending{key="k"}', values: 0x3000}
+      - {series: 'ocisync_feed_enabled{feed="trivy-db"}', values: 1x3000}
+      - {series: 'ocisync_feed_age_seconds{feed="trivy-db"}', values: 3600x3000}
+      - {series: 'ocisync_feed_max_age_seconds{feed="trivy-db"}', values: 172800x3000}
+      - {series: 'ocisync_feed_enabled{feed="trivy-checks"}', values: 1x3000}
+      - {series: 'ocisync_feed_failing{feed="trivy-db"}', values: 0x3000}
+      - {series: ocisync_rules_overdue, values: 0x3000}
+      - {series: ocisync_run_oldest_open_seconds, values: 600x3000}
+      - {series: ocisync_runs_failed_day, values: 1x3000}
+      - {series: ocisync_notifications_unsent, values: 0x3000}
+      - {series: 'ocisync_http_request_seconds_count{status="200"}', values: 0+100x3000}
+      - {series: 'ocisync_http_request_seconds_count{status="500"}', values: 0+1x3000}
+    alert_rule_test: &quiet
+      - {eval_time: 2d, alertname: OCISyncBuilderDown}
+      - {eval_time: 2d, alertname: OCISyncAPIErrors}
+      - {eval_time: 2d, alertname: OCISyncNoSigningKey}
+      - {eval_time: 2d, alertname: OCISyncSigningKeyExpiring}
+      - {eval_time: 2d, alertname: OCISyncSigningKeyExpired}
+      - {eval_time: 2d, alertname: OCISyncResignStuck}
+      - {eval_time: 2d, alertname: OCISyncDatabaseStale}
+      - {eval_time: 2d, alertname: OCISyncDatabaseMissing}
+      - {eval_time: 2d, alertname: OCISyncDatabaseFailing}
+      - {eval_time: 2d, alertname: OCISyncCacheNearQuota}
+      - {eval_time: 2d, alertname: OCISyncScheduleLate}
+      - {eval_time: 2d, alertname: OCISyncRunStuck}
+      - {eval_time: 2d, alertname: OCISyncRunsFailing}
+      - {eval_time: 2d, alertname: OCISyncNotificationsUnsent}
+
+  - name: every alert fires on its own condition
+    interval: 1m
+    input_series:
+      - {series: ocisync_cache_quota_bytes, values: 100x3000}
+      - {series: ocisync_cache_used_bytes, values: 90x3000}
+      - {series: ocisync_signing_key_active, values: 0x3000}
+      - {series: 'ocisync_signing_key_expiry_seconds{key="k",state="active"}', values: 432000x3000}
+      - {series: 'ocisync_signing_key_expiry_seconds{key="n",state="staged"}', values: 4320000x3000}
+      - {series: 'ocisync_resign_pending{key="old"}', values: 3x3000}
+      - {series: 'ocisync_feed_enabled{feed="trivy-db"}', values: 1x3000}
+      - {series: 'ocisync_feed_age_seconds{feed="trivy-db"}', values: 200000x3000}
+      - {series: 'ocisync_feed_max_age_seconds{feed="trivy-db"}', values: 172800x3000}
+      - {series: 'ocisync_feed_enabled{feed="osv"}', values: 1x3000}
+      - {series: 'ocisync_feed_enabled{feed="nvd"}', values: 1x3000}
+      - {series: 'ocisync_feed_age_seconds{feed="nvd"}', values: 999999x3000}
+      - {series: 'ocisync_feed_max_age_seconds{feed="nvd"}', values: 1x3000}
+      - {series: 'ocisync_feed_enabled{feed="trivy-java-db"}', values: 0x3000}
+      - {series: 'ocisync_feed_failing{feed="kev"}', values: 1x3000}
+      - {series: ocisync_rules_overdue, values: 2x3000}
+      - {series: ocisync_run_oldest_open_seconds, values: 25000x3000}
+      - {series: ocisync_runs_failed_day, values: 6x3000}
+      - {series: ocisync_notifications_unsent, values: 1x3000}
+      - {series: 'ocisync_http_request_seconds_count{status="200"}', values: 0+9x3000}
+      - {series: 'ocisync_http_request_seconds_count{status="503"}', values: 0+1x3000}
+    alert_rule_test:
+      - eval_time: 2d
+        alertname: OCISyncAPIErrors
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: More than 5% of API requests fail}}]
+      - eval_time: 2d
+        alertname: OCISyncNoSigningKey
+        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: No signing key is active, description: Nothing can be pushed until one is.}}]
+      - eval_time: 2d
+        alertname: OCISyncSigningKeyExpiring
+        exp_alerts:
+          - {exp_labels: {severity: warning, key: k, state: active}, exp_annotations: {summary: Signing key k expires in 5d 0h 0m 0s, description: 'Add a new key, let the cluster trust it, then activate it. See "Key rotation" in the README.'}}
+          - {exp_labels: {severity: warning, key: n, state: staged}, exp_annotations: {summary: Signing key n expires in 50d 0h 0m 0s, description: 'Add a new key, let the cluster trust it, then activate it. See "Key rotation" in the README.'}}
+      - eval_time: 2d
+        alertname: OCISyncSigningKeyExpired
+        exp_alerts: [{exp_labels: {severity: critical, key: k, state: active}, exp_annotations: {summary: The active signing key k expires within a week or has expired}}]
+      - eval_time: 2d
+        alertname: OCISyncResignStuck
+        exp_alerts: [{exp_labels: {severity: warning, key: old}, exp_annotations: {summary: 3 image(s) are still signed only by old}}]
+      - {eval_time: 23h, alertname: OCISyncResignStuck}
+      - eval_time: 2d
+        alertname: OCISyncDatabaseStale
+        exp_alerts: [{exp_labels: {severity: critical, feed: trivy-db}, exp_annotations: {summary: The trivy-db database is too old, description: 'Every scan is incomplete, so nothing is pushed until it is updated.'}}]
+      - eval_time: 2d
+        alertname: OCISyncDatabaseMissing
+        exp_alerts: [{exp_labels: {severity: critical, feed: osv}, exp_annotations: {summary: The osv database was never fetched}}]
+      - eval_time: 2d
+        alertname: OCISyncDatabaseFailing
+        exp_alerts: [{exp_labels: {severity: warning, feed: kev}, exp_annotations: {summary: Two updates of the kev database failed}}]
+      - {eval_time: 12h, alertname: OCISyncDatabaseFailing}
+      - eval_time: 2d
+        alertname: OCISyncCacheNearQuota
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: The builder cache is at 90% of its quota}}]
+      - eval_time: 2d
+        alertname: OCISyncScheduleLate
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: 2 sync rule(s) did not start on time}}]
+      - eval_time: 2d
+        alertname: OCISyncRunStuck
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: A run has been open for 6h 56m 40s}}]
+      - eval_time: 2d
+        alertname: OCISyncRunsFailing
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: 6 runs failed in the last day}}]
+      - eval_time: 2d
+        alertname: OCISyncNotificationsUnsent
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: 1 notification(s) cannot be sent}}]
+      - {eval_time: 2d, alertname: OCISyncBuilderDown}
+
+  - name: the builder is gone
+    interval: 1m
+    input_series:
+      - {series: 'ocisync_http_request_seconds_count{status="200"}', values: 0+9x60}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OCISyncBuilderDown
+        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: The OCI Sync builder is not running, description: 'Nothing is pulled, scanned, signed or pushed.'}}]
+      - {eval_time: 5m, alertname: OCISyncBuilderDown}

@@ -1,0 +1,73 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $n := .Values.networkPolicy -}}
+{{- $name := include "oci-sync.name" . -}}
+{{- if not $n.postgres.to }}{{ fail "networkPolicy.postgres.to is required: without it nothing can start" }}{{ end }}
+{{- if not $n.registry.to }}{{ fail "networkPolicy.registry.to is required: without it nothing can be pushed" }}{{ end }}
+# Each policy names everything a component may talk to. The rest is closed, and the
+# API and the builder never talk to each other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-api
+  labels: {{- include "oci-sync.labels" (dict "root" . "component" "api") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "oci-sync.selector" (dict "root" . "component" "api") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    {{- with $n.ingressFrom }}
+    - from: {{- toYaml . | nindent 8 }}
+      ports: [{protocol: TCP, port: 8443}]
+    {{- end }}
+    {{- with $n.metricsFrom }}
+    - from: {{- toYaml . | nindent 8 }}
+      ports: [{protocol: TCP, port: 9090}]
+    {{- end }}
+  egress:
+    {{- include "oci-sync.dns" . | nindent 4 }}
+    {{- $to := list $n.postgres $n.ldap }}
+    {{- if eq .Values.secretsProvider "vault" }}{{ $to = append $to $n.vault }}{{ end }}
+    {{- if eq .Values.secretsProvider "awskms" }}{{ $to = append $to $n.proxy }}{{ end }}
+    {{- include "oci-sync.egress" $to | nindent 4 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-builder
+  labels: {{- include "oci-sync.labels" (dict "root" . "component" "builder") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "oci-sync.selector" (dict "root" . "component" "builder") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    {{- with $n.metricsFrom }}
+    - from: {{- toYaml . | nindent 8 }}
+      ports: [{protocol: TCP, port: 9090}]
+    {{- end }}
+  egress:
+    {{- include "oci-sync.dns" . | nindent 4 }}
+    {{- include "oci-sync.egress" (list $n.postgres $n.registry $n.proxy $n.vault $n.smtp) | nindent 4 }}
+    {{- if $n.builderInternet }}
+    # Public addresses only. Instance metadata and private networks stay closed.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4]
+        - ipBlock: {cidr: "2000::/3"}
+      ports: [{protocol: TCP, port: 443}]
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-migrate
+  labels: {{- include "oci-sync.labels" (dict "root" . "component" "migrate") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "oci-sync.selector" (dict "root" . "component" "migrate") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- include "oci-sync.dns" . | nindent 4 }}
+    {{- include "oci-sync.egress" (list $n.postgres) | nindent 4 }}
+{{- end }}

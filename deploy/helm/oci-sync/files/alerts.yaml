@@ -1,0 +1,86 @@
+groups:
+  - name: oci-sync
+    rules:
+      - alert: OCISyncBuilderDown
+        expr: absent(ocisync_cache_quota_bytes)
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: The OCI Sync builder is not running
+          description: Nothing is pulled, scanned, signed or pushed.
+      - alert: OCISyncAPIErrors
+        expr: sum(rate(ocisync_http_request_seconds_count{status=~"5.."}[10m])) / sum(rate(ocisync_http_request_seconds_count[10m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: More than 5% of API requests fail
+      - alert: OCISyncNoSigningKey
+        expr: ocisync_signing_key_active == 0
+        for: 15m
+        labels: {severity: critical}
+        annotations:
+          summary: No signing key is active
+          description: Nothing can be pushed until one is.
+      - alert: OCISyncSigningKeyExpiring
+        expr: ocisync_signing_key_expiry_seconds{state!="verify_only"} < 60 * 86400
+        labels: {severity: warning}
+        annotations:
+          summary: Signing key {{ $labels.key }} expires in {{ $value | humanizeDuration }}
+          description: Add a new key, let the cluster trust it, then activate it. See "Key rotation" in the README.
+      - alert: OCISyncSigningKeyExpired
+        expr: ocisync_signing_key_expiry_seconds{state="active"} <= 7 * 86400
+        labels: {severity: critical}
+        annotations:
+          summary: The active signing key {{ $labels.key }} expires within a week or has expired
+      - alert: OCISyncResignStuck
+        expr: ocisync_resign_pending > 0
+        for: 1d
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} image(s) are still signed only by {{ $labels.key }}"
+      - alert: OCISyncDatabaseStale
+        expr: ocisync_feed_enabled{feed=~"trivy-db|trivy-java-db|osv"} == 1 and on (feed) ocisync_feed_age_seconds > on (feed) ocisync_feed_max_age_seconds
+        labels: {severity: critical}
+        annotations:
+          summary: The {{ $labels.feed }} database is too old
+          description: Every scan is incomplete, so nothing is pushed until it is updated.
+      - alert: OCISyncDatabaseMissing
+        expr: ocisync_feed_enabled{feed=~"trivy-db|trivy-java-db|osv"} == 1 unless on (feed) ocisync_feed_age_seconds
+        for: 1h
+        labels: {severity: critical}
+        annotations:
+          summary: The {{ $labels.feed }} database was never fetched
+      - alert: OCISyncDatabaseFailing
+        expr: ocisync_feed_failing == 1
+        for: 13h
+        labels: {severity: warning}
+        annotations:
+          summary: Two updates of the {{ $labels.feed }} database failed
+      - alert: OCISyncCacheNearQuota
+        expr: ocisync_cache_used_bytes / ocisync_cache_quota_bytes >= 0.9
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: The builder cache is at {{ $value | humanizePercentage }} of its quota
+      - alert: OCISyncScheduleLate
+        expr: ocisync_rules_overdue > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} sync rule(s) did not start on time"
+      - alert: OCISyncRunStuck
+        expr: ocisync_run_oldest_open_seconds > 6 * 3600
+        labels: {severity: warning}
+        annotations:
+          summary: A run has been open for {{ $value | humanizeDuration }}
+      - alert: OCISyncRunsFailing
+        expr: ocisync_runs_failed_day > 5
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} runs failed in the last day"
+      - alert: OCISyncNotificationsUnsent
+        expr: ocisync_notifications_unsent > 0
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} notification(s) cannot be sent"

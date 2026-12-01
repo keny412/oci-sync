@@ -1,0 +1,15 @@
+# Only what the build needs. Nothing local can end up in an image.
+*
+!api
+!cmd
+!internal
+!third_party
+!web
+!go.mod
+!go.sum
+web/node_modules
+web/.test
+internal/ui/dist
+**/.env*
+**/*.pem
+**/*.key

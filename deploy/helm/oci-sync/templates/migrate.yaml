@@ -1,0 +1,46 @@
+{{- if .Values.migrate.enabled }}
+{{- $ctx := dict "root" . "component" "migrate" -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "oci-sync.name" . }}-migrate
+  labels: {{- include "oci-sync.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels: {{- include "oci-sync.labels" $ctx | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "oci-sync.podSecurity" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "oci-sync.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [migrate, {{ .Values.migrate.appRole | quote }}]
+          securityContext: {{- include "oci-sync.containerSecurity" . | nindent 12 }}
+          env:
+            - {name: OCISYNC_DATABASE_URL_FILE, value: /etc/oci-sync/secret/DATABASE_URL}
+          resources: {{- toYaml .Values.migrate.resources | nindent 12 }}
+          volumeMounts:
+            - {name: secret, mountPath: /etc/oci-sync/secret, readOnly: true}
+            {{- if .Values.ca.configMap }}
+            - {name: ca, mountPath: /etc/oci-sync/ca, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: secret
+          secret: {secretName: {{ .Values.migrate.existingSecret }}, defaultMode: 0440, items: [{key: DATABASE_URL, path: DATABASE_URL}]}
+        {{- if .Values.ca.configMap }}
+        - name: ca
+          configMap: {name: {{ .Values.ca.configMap }}}
+        {{- end }}
+{{- end }}
