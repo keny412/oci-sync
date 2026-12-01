@@ -271,7 +271,7 @@ scene('an administrator manages the platform', async () => {
   const reg = await (await page.request.get('/test/registry')).json()
   const d = dialog(page)
   await d.getByLabel('Name').first().fill('Second ' + t)
-  await d.getByLabel('Path segment').fill('r' + t)
+  await d.getByLabel('Destination alias').fill('r' + t)
   await d.getByLabel('Authentication').selectOption('basic')
   await d.getByLabel('Password').waitFor()
   await d.getByLabel('Authentication').selectOption('ecr')
