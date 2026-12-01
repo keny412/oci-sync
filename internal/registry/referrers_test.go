@@ -139,3 +139,30 @@ func TestDestination(t *testing.T) {
 		}
 	}
 }
+
+// A name is used as written. The client would add library/ to a short one.
+func TestNoExpansion(t *testing.T) {
+	for _, c := range []struct {
+		kind, url, repo string
+		ok              bool
+	}{
+		{OCI, "docker.io", "busybox", false},
+		{OCI, "docker.io", "library/busybox", true},
+		{OCI, "docker.io", "repo/image", true},
+		{OCI, "quay.example", "busybox", true},
+		{Helm, "https://charts.example/stable", "app", true},
+	} {
+		err := ValidRepository(c.kind, c.url, c.repo)
+		if (err == nil) != c.ok || err != nil && !strings.Contains(err.Error(), "use library/"+c.repo) {
+			t.Errorf("%s/%s: %v", c.url, c.repo, err)
+		}
+		if c.kind == Helm {
+			continue
+		}
+		s := &session{conn: Connection{Type: c.kind, URL: c.url}}
+		r, err := s.ref(c.repo)
+		if (err == nil) != c.ok || c.ok && (r.Registry != c.url || r.Repository != c.repo) {
+			t.Errorf("%s/%s: %s/%s, %v", c.url, c.repo, r.Registry, r.Repository, err)
+		}
+	}
+}

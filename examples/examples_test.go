@@ -105,7 +105,7 @@ func TestRules(t *testing.T) {
 			if err != nil || len(got) != 3 {
 				t.Errorf("%s: %v %v", p, got, err)
 			}
-		} else if err := registry.ValidRepository(map[bool]string{true: registry.Helm, false: registry.OCI}[strings.Contains(p, "chart")], r.Repository); err != nil {
+		} else if err := registry.ValidRepository(map[bool]string{true: registry.Helm, false: registry.OCI}[strings.Contains(p, "chart")], "docker.io", r.Repository); err != nil {
 			t.Errorf("%s: %v", p, err)
 		}
 		r.Filter.MaxAgeDays = 0 // needs upstream's dates

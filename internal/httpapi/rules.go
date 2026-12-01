@@ -118,14 +118,14 @@ func usable(ctx context.Context, q *gen.Queries, project, id uuid.UUID) (gen.Reg
 	return reg, err
 }
 
-func checkRepository(kind, repository string, regex bool) error {
+func checkRepository(reg gen.Registry, repository string, regex bool) error {
 	if regex {
 		if _, err := rules.MatchRepositories(repository, nil); err != nil {
 			return unprocessable("invalid_repository", err.Error())
 		}
 		return nil
 	}
-	if err := registry.ValidRepository(kind, repository); err != nil {
+	if err := registry.ValidRepository(reg.Type, reg.Url, repository); err != nil {
 		return unprocessable("invalid_repository", err.Error())
 	}
 	return nil
@@ -231,7 +231,7 @@ func (s *server) validate(ctx context.Context, q *gen.Queries, project uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	if err := checkRepository(reg.Type, r.Repository, r.RepositoryRegex); err != nil {
+	if err := checkRepository(reg, r.Repository, r.RepositoryRegex); err != nil {
 		return nil, err
 	}
 	if reg.Type == registry.Helm && len(r.Filter.Architectures) > 0 {
@@ -592,7 +592,7 @@ func (s *server) PreviewRule(ctx context.Context, r oas.PreviewRuleRequestObject
 		return nil, err
 	}
 	repository, regex := strings.TrimSpace(r.Body.Repository), r.Body.RepositoryRegex != nil && *r.Body.RepositoryRegex
-	if err := checkRepository(reg.Type, repository, regex); err != nil {
+	if err := checkRepository(reg, repository, regex); err != nil {
 		return nil, err
 	}
 	sel, err := choose(func(name string) (cachedTags, error) { return s.tags(ctx, reg.ID, name, false) },

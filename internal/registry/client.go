@@ -234,8 +234,22 @@ func Decode(raw []byte) (Connection, error) {
 	return c, err
 }
 
-func (s *session) repoTags(ctx context.Context, repository string) ([]string, error) {
+// ref names a repository exactly as it is written. The client would expand
+// docker.io/busybox to docker.io/library/busybox, so one repository would have
+// two names, and a trust policy for one of them would not see the other.
+func (s *session) ref(repository string) (ref.Ref, error) {
 	r, err := ref.New(s.conn.URL + "/" + repository)
+	if err != nil {
+		return r, err
+	}
+	if r.Repository != repository {
+		return ref.Ref{}, &Failure{"not_found", "not the full name of a repository"}
+	}
+	return r, nil
+}
+
+func (s *session) repoTags(ctx context.Context, repository string) ([]string, error) {
+	r, err := s.ref(repository)
 	if err != nil {
 		return nil, &Failure{"not_found", "not a valid repository path"}
 	}
@@ -424,10 +438,10 @@ func (c *Connector) Test(ctx context.Context, conn Connection, secretID *uuid.UU
 
 // fetchSample downloads one small blob, to learn which hosts serve them.
 func (s *session) fetchSample(ctx context.Context, rc *regclient.RegClient, repository string) error {
-	if err := ValidRepository(OCI, repository); err != nil {
+	if err := ValidRepository(OCI, s.conn.URL, repository); err != nil {
 		return err
 	}
-	r, err := ref.New(s.conn.URL + "/" + repository)
+	r, err := s.ref(repository)
 	if err != nil {
 		return err
 	}

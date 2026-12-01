@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/regclient/regclient/types/descriptor"
-	"github.com/regclient/regclient/types/ref"
 )
 
 // maxReferrers bounds what one image may have attached.
@@ -19,7 +18,7 @@ const maxReferrers = 100
 // Referrers lists what upstream attached to a digest, through the Referrers API
 // or the fallback tag.
 func (r *Resolver) Referrers(ctx context.Context, repository, dig string) ([]descriptor.Descriptor, error) {
-	base, err := ref.New(r.s.conn.URL + "/" + repository)
+	base, err := r.s.ref(repository)
 	if err != nil {
 		return nil, err
 	}

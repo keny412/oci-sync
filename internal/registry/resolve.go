@@ -11,7 +11,6 @@ import (
 	"github.com/regclient/regclient/scheme"
 	"github.com/regclient/regclient/types/descriptor"
 	"github.com/regclient/regclient/types/manifest"
-	"github.com/regclient/regclient/types/ref"
 
 	"ocisync/internal/db/gen"
 )
@@ -72,7 +71,7 @@ func (r *Resolver) Hosts() []string { return r.s.http.Hosts() }
 
 // Tags lists one repository.
 func (r *Resolver) Tags(ctx context.Context, repository string) ([]string, error) {
-	if err := ValidRepository(r.s.conn.Type, repository); err != nil {
+	if err := ValidRepository(r.s.conn.Type, r.s.conn.URL, repository); err != nil {
 		return nil, &Failure{"not_found", err.Error()}
 	}
 	if r.helm == nil {
@@ -127,7 +126,7 @@ func (r *Resolver) Repositories(ctx context.Context) ([]string, error) {
 			}
 		}
 	}
-	out = slices.DeleteFunc(out, func(n string) bool { return ValidRepository(r.s.conn.Type, n) != nil })
+	out = slices.DeleteFunc(out, func(n string) bool { return ValidRepository(r.s.conn.Type, r.s.conn.URL, n) != nil })
 	slices.Sort(out)
 	return slices.Compact(out), nil
 }
@@ -156,7 +155,7 @@ func (r *Resolver) Digest(ctx context.Context, repository, tag string) (string, 
 		}
 		return "", &Failure{"not_found", tag + " no longer exists"}
 	}
-	base, err := ref.New(r.s.conn.URL + "/" + repository)
+	base, err := r.s.ref(repository)
 	if err != nil {
 		return "", err
 	}
@@ -189,7 +188,7 @@ func (r *Resolver) Created(ctx context.Context, repository, tag, digest string) 
 		}
 		return time.Time{}, &Failure{"not_found", tag + " no longer exists"}
 	}
-	base, err := ref.New(r.s.conn.URL + "/" + repository)
+	base, err := r.s.ref(repository)
 	if err != nil {
 		return time.Time{}, err
 	}

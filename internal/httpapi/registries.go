@@ -70,7 +70,7 @@ func (s *server) StartRegistryTest(ctx context.Context, r oas.StartRegistryTestR
 	}
 	sample := str(r.Body.SampleRepository)
 	if sample != "" {
-		if err := registry.ValidRepository(conn.Type, sample); err != nil {
+		if err := registry.ValidRepository(conn.Type, conn.URL, sample); err != nil {
 			return nil, unprocessable("invalid_connection", "sample repository: "+err.Error())
 		}
 	}
@@ -387,7 +387,7 @@ func (s *server) GetRegistryTags(ctx context.Context, r oas.GetRegistryTagsReque
 		return nil, err
 	}
 	repository := strings.TrimSpace(r.Params.Repository)
-	if err := registry.ValidRepository(reg.Type, repository); err != nil {
+	if err := registry.ValidRepository(reg.Type, reg.Url, repository); err != nil {
 		return nil, unprocessable("invalid_repository", err.Error())
 	}
 

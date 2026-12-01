@@ -76,6 +76,10 @@ func (p *Pipeline) plan(ctx context.Context, r gen.Rule, reg gen.Registry, item 
 	} else if err != nil {
 		return nil, err
 	}
+	// Also stops what was selected before a name became invalid.
+	if err := registry.ValidRepository(reg.Type, reg.Url, item.Repository); err != nil {
+		return nil, refused{"failed", err.Error()}
+	}
 	pl := &plan{rule: r, reg: reg, item: item, reasons: snapReasons, key: key, dest: registry.Destination(proj.Slug, reg.Alias, reg.Url, item.Repository)}
 	if _, err := p.Target.Repo(pl.dest); err != nil {
 		return nil, refused{"failed", "the name cannot be used as a path in the internal registry"}

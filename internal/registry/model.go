@@ -67,8 +67,9 @@ func (c Connection) Host() string {
 const dockerHub = "docker.io"
 
 // Destination is the path of a repository in the internal registry. Docker Hub's
-// official images lose "library/", as in docker pull: the Hub has no other
-// repository of that name. Elsewhere, library is a namespace like any other.
+// official images lose "library/", as in docker pull: names without a
+// namespace are refused, so no other repository gets that path. Elsewhere,
+// library is a namespace like any other.
 func Destination(project, alias, url, repository string) string {
 	if name, ok := strings.CutPrefix(repository, "library/"); ok && url == dockerHub && !strings.Contains(name, "/") {
 		repository = name
@@ -87,8 +88,9 @@ var (
 	roleRE  = regexp.MustCompile(`^arn:aws(?:-[a-z]+)*:iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$`)
 )
 
-// ValidRepository checks a repository path or chart name.
-func ValidRepository(kind, repo string) error {
+// ValidRepository checks a repository path or chart name. On Docker Hub, it must
+// be the full one: library/busybox, which docker pull lets people shorten.
+func ValidRepository(kind, url, repo string) error {
 	switch {
 	case repo == "" || len(repo) > 255:
 		return errors.New("the name must have 1 to 255 characters")
@@ -96,6 +98,8 @@ func ValidRepository(kind, repo string) error {
 		return errors.New("not a valid chart name")
 	case kind == OCI && !repoRE.MatchString(repo):
 		return errors.New("not a valid repository path: use lowercase letters, digits and . _ - between slashes, without a tag")
+	case kind == OCI && url == dockerHub && !strings.Contains(repo, "/"):
+		return errors.New("Docker Hub needs the full name: use library/" + repo)
 	}
 	return nil
 }
