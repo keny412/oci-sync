@@ -260,6 +260,20 @@ scene('an owner manages the project', async () => {
   await end(page)
 })
 
+scene('the API is documented', async () => {
+  const page = await open('dave')
+  await page.goto(P); await settled(page)
+  await page.getByRole('button', { name: /^Account/ }).click()
+  await page.getByRole('menuitem', { name: 'API documentation' }).click()
+  await page.locator('.swagger-ui .opblock-tag').first().waitFor()
+  await page.locator('#operations-tag-auth .opblock-tag, .opblock-tag[data-tag=auth]').first().click()
+  await page.locator('#operations-auth-getMe').getByRole('button').first().click()
+  await page.getByRole('button', { name: 'Try it out' }).click()
+  await page.getByRole('button', { name: 'Execute' }).click()
+  await page.locator('#operations-auth-getMe .live-responses-table').getByText('"dave"').first().waitFor()
+  await end(page)
+})
+
 scene('an administrator manages the platform', async () => {
   const page = await open('breakglass')
   const t = Date.now().toString(36)

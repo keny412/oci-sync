@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"ocisync/api"
 	"ocisync/internal/audit"
 	"ocisync/internal/auth"
 	"ocisync/internal/authz"
@@ -49,6 +50,12 @@ func (s *server) Logout(ctx context.Context, _ oas.LogoutRequestObject) (oas.Log
 
 func (s *server) GetMe(ctx context.Context, _ oas.GetMeRequestObject) (oas.GetMeResponseObject, error) {
 	return oas.GetMe200JSONResponse(toMe(principal(ctx))), nil
+}
+
+// GetSpec is for API clients, and for the documentation in the interface.
+func (s *server) GetSpec(context.Context, oas.GetSpecRequestObject) (oas.GetSpecResponseObject, error) {
+	raw := api.Raw()
+	return oas.GetSpec200ApplicationyamlResponse{Body: strings.NewReader(raw), ContentLength: int64(len(raw))}, nil
 }
 
 func toMe(p *authz.Principal) oas.Me {

@@ -49,6 +49,7 @@ var Operations = map[string]Need{
 
 	"logout":      SignedIn,
 	"getMe":       SignedIn,
+	"getSpec":     SignedIn,
 	"listTokens":  SignedIn,
 	"revokeToken": SignedIn,
 	"createToken": SessionOnly,

@@ -318,6 +318,10 @@ Interface, dashboard, search and firewall allowlist (phase 7):
 86. The API serves the interface from the same port. It is embedded, and the
     browser is told to load and call nothing else. `connect-src` and
     `script-src` are this server only, without inline code or `eval`.
+86a. Swagger UI is embedded as well, in a file that only its page loads. It works
+    under the same policy, so it contacts no validator and runs no generated code.
+    The specification needs a sign-in, like everything else. "Try it out" can do
+    what its user can, and nothing more. It is not held to WCAG: it is not ours.
 87. Hiding what a user may not do is a convenience. Every check is the API's. The
     interface uses only the public API.
 88. "Critical" and "High" on the dashboard count distinct findings in current

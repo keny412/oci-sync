@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Boxes, Check, ChevronsUpDown, ClipboardCheck, Cog, History, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, Monitor, Moon, Search, Settings2, ShieldCheck, Sun, Workflow } from 'lucide-react'
+import { Boxes, Check, ChevronsUpDown, ClipboardCheck, Cog, FileCode2, History, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, Monitor, Moon, Search, Settings2, ShieldCheck, Sun, Workflow } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -93,6 +93,7 @@ function User() {
       <MenuContent label="Account">
         <div className="px-3 py-2"><p className="font-medium">{me.displayName}</p><p className="text-xs text-muted">{me.username}</p></div>
         <MenuItem onSelect={() => go('/account')}><KeyRound aria-hidden />API tokens</MenuItem>
+        <MenuItem onSelect={() => go('/api-docs')}><FileCode2 aria-hidden />API documentation</MenuItem>
         <MenuLabel>Appearance</MenuLabel>
         {themes.map(([v, label, icon]) => <MenuItem key={v} onSelect={() => setTheme(v)}>{icon}<span className="flex-1">{label}</span>{theme === v && <Check aria-label="selected" />}</MenuItem>)}
         <div className="my-1 border-t" />

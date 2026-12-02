@@ -457,4 +457,6 @@ Tests use real services where the environment names them: `OCISYNC_TEST_ZOT`, `_
 `kubectl`). Without them those tests are skipped.
 
 The API is described in [api/openapi.yaml](api/openapi.yaml), and the interface uses
-nothing else.
+nothing else. Signed in, you can read and try it with Swagger UI: *Account → API
+documentation*, at `/api-docs`. Clients get the specification from
+`/api/v1/openapi.yaml`.

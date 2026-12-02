@@ -30,6 +30,14 @@ paths:
       responses:
         '204': {description: Signed out, headers: {Set-Cookie: {schema: {type: string}}}}
         default: {$ref: '#/components/responses/Error'}
+  /openapi.yaml:
+    get:
+      tags: [auth]
+      operationId: getSpec
+      description: This document.
+      responses:
+        '200': {description: The specification of this API, content: {application/yaml: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Error'}
   /me:
     get:
       tags: [auth]

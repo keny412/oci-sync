@@ -32,6 +32,7 @@ var expected = map[string][]string{
 	"login":       {"anonymous", "admin", "auditor", "riskmgr", "owner", "developer", "readonly", "nobody", "ownerToken"},
 	"logout":      {"admin", "auditor", "riskmgr", "owner", "developer", "readonly", "nobody", "ownerToken"},
 	"getMe":       {"admin", "auditor", "riskmgr", "owner", "developer", "readonly", "nobody", "ownerToken"},
+	"getSpec":     {"admin", "auditor", "riskmgr", "owner", "developer", "readonly", "nobody", "ownerToken"},
 	"listTokens":  {"admin", "auditor", "riskmgr", "owner", "developer", "readonly", "nobody", "ownerToken"},
 	"revokeToken": {"admin", "auditor", "riskmgr", "owner", "developer", "readonly", "nobody", "ownerToken"},
 	"createToken": {"admin", "auditor", "riskmgr", "owner", "developer", "readonly", "nobody"},

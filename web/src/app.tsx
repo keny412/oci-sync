@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { FolderKanban } from 'lucide-react'
+import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams, useRouteError } from 'react-router'
 import { Failure, Page } from '@/components/app/common'
 import { Layout, Logo } from '@/components/app/layout'
 import { Button } from '@/components/ui/button'
-import { Alert, Card, Empty } from '@/components/ui/surface'
+import { Alert, Card, Empty, Loading } from '@/components/ui/surface'
 import { api, call } from '@/lib/api'
 import { SessionProvider, useAdmin, useMe, useProjects, useSessionQuery } from '@/lib/session'
 import { Account } from '@/pages/account'
@@ -20,6 +21,8 @@ import { RiskPage, Risks } from '@/pages/project/risks'
 import { RuleEditor } from '@/pages/project/rule-editor'
 import { RulePage, Rules } from '@/pages/project/rules'
 import { ProjectSettings } from '@/pages/project/settings'
+
+const ApiDocs = lazy(() => import('@/pages/api-docs'))
 
 function Home() {
   const projects = useProjects()
@@ -44,6 +47,7 @@ const router = createBrowserRouter([{
   element: <Layout />, errorElement: <Crash />,
   children: [
     { index: true, element: <Home /> }, { path: 'account', element: <Account /> }, { path: 'decisions', element: <Decisions /> },
+    { path: 'api-docs', element: <Suspense fallback={<Loading />}><ApiDocs /></Suspense> },
     { path: 'p/:pid', element: <ProjectGuard />, children: [
       { index: true, element: <Dashboard /> }, { path: 'risks', element: <Risks /> }, { path: 'risks/:rid', element: <RiskPage /> }, { path: 'images', element: <Images /> }, { path: 'images/:iid', element: <ImagePage /> },
       { path: 'rules', element: <Rules /> }, { path: 'rules/new', element: <RuleEditor /> }, { path: 'rules/:id', element: <RulePage /> }, { path: 'rules/:id/edit', element: <RuleEditor /> }, { path: 'pushes', element: <Pushes /> }, { path: 'settings', element: <ProjectSettings /> }, { path: '*', element: <Missing /> }] },
