@@ -45,6 +45,9 @@ var expected = map[string][]string{
 	"updateProjectSettings": {"admin", "owner", "ownerToken"},
 	"putMember":             {"admin", "owner", "ownerToken"},
 	"removeMember":          {"admin", "owner", "ownerToken"},
+	"listGroupMembers":      {"admin", "riskmgr", "owner", "ownerToken"},
+	"putGroupMember":        {"admin", "owner", "ownerToken"},
+	"removeGroupMember":     {"admin", "owner", "ownerToken"},
 
 	"listProjectRegistries": {"admin", "auditor", "riskmgr", "owner", "developer", "readonly", "ownerToken"},
 	"getRegistryTags":       {"admin", "owner", "developer", "ownerToken"},
@@ -73,7 +76,7 @@ var expected = map[string][]string{
 	"createRegistry": {"admin"}, "updateRegistry": {"admin"}, "deleteRegistry": {"admin"},
 	"listAllProjects": {"admin"}, "createProject": {"admin"}, "setProjectArchived": {"admin"},
 	"assignProjectOwner": {"admin"}, "listPlatformRoles": {"admin"}, "grantPlatformRole": {"admin"},
-	"revokePlatformRole": {"admin"}, "listRiskManagers": {"admin"}, "assignRiskManager": {"admin"},
+	"revokePlatformRole": {"admin"}, "listPlatformGroupRoles": {"admin"}, "grantPlatformGroupRole": {"admin"}, "revokePlatformGroupRole": {"admin"}, "listRiskManagers": {"admin"}, "assignRiskManager": {"admin"},
 	"unassignRiskManager": {"admin"}, "listAudit": {"admin"}, "exportAudit": {"admin"},
 }
 

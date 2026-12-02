@@ -211,6 +211,10 @@ The chart sets what it knows from its values. Everything else goes to `api.env` 
 | `OCISYNC_LDAP_BIND_DN`, `OCISYNC_LDAP_BIND_PASSWORD`, `OCISYNC_LDAP_BASE_DN` | | The service account that searches |
 | `OCISYNC_LDAP_USER_FILTER` | `(&(objectClass=person)(uid=%s))` | Active Directory: `(&(objectClass=user)(sAMAccountName=%s))` |
 | `OCISYNC_LDAP_USERNAME_ATTR`, `OCISYNC_LDAP_DISPLAY_NAME_ATTR`, `OCISYNC_LDAP_EMAIL_ATTR` | `uid`, `cn`, `mail` | |
+| `OCISYNC_LDAP_GROUP_BASE_DN` | | Where groups are. Empty: groups are off |
+| `OCISYNC_LDAP_GROUP_FILTER` | `(&(objectClass=groupOfNames)(cn=%s))` | Finds a group by its name. Active Directory: `(&(objectClass=group)(cn=%s))` |
+| `OCISYNC_LDAP_MEMBER_FILTER` | `(&(objectClass=groupOfNames)(member=%s))` | Finds a user's groups by the user's DN. Active Directory, with nested groups: `(&(objectClass=group)(member:1.2.840.113556.1.4.1941:=%s))` |
+| `OCISYNC_LDAP_GROUP_NAME_ATTR` | `cn` | |
 
 **Builder**
 
@@ -367,12 +371,12 @@ database means a new scan of everything that is current, from stored inventories
 
 | Role | Given by | May |
 |---|---|---|
-| Platform admin | platform admin | Registries, keys, trust, databases, cache, projects, the audit log. Has an owner's rights in every project, but decides on risks only as its risk manager |
-| Auditor | platform admin | Read every project, decide nothing |
+| Platform admin | platform admin, to users or groups | Registries, keys, trust, databases, cache, projects, the audit log. Has an owner's rights in every project, but decides on risks only as its risk manager |
+| Auditor | platform admin, to users or groups | Read every project, decide nothing |
 | Risk manager | platform admin, per project | Accept or reject risks. Never their own |
-| Owner | platform admin, then owners | Project settings, members, allowed registries |
-| Developer | owner | Rules, runs, risk requests |
-| Read only | owner | Read |
+| Owner | platform admin, then owners, to users or groups | Project settings, members, allowed registries |
+| Developer | owner, to users or groups | Rules, runs, risk requests |
+| Read only | owner, to users or groups | Read |
 
 * A High or Critical finding blocks until a risk manager validates a request for that CVE,
   in that package version, in that repository. The requester can never validate. A known
@@ -381,6 +385,9 @@ database means a new scan of everything that is current, from stored inventories
   can only make the platform's limits stricter.
 * Accounts come from the directory, and are checked again every hour. Who disappears from
   it loses access; if the directory is down, access lasts 24 hours.
+* A role can be given to a directory group, once [groups are set up](#configuration): every
+  member has it. Someone with several roles in a project has the highest. Who is in a group
+  is read at sign-in and at the hourly check. Risk managers are always people.
 * API tokens (your name → API tokens) can do what their owner can, except create tokens.
 
 ## Cluster admission
@@ -437,6 +444,9 @@ The API exports `ocisync_http_request_seconds`, by operation and status.
 | The builder does not start: data directory | Another builder uses the volume, or it is not writable for user 65532 |
 | Scans fail: Landlock | The node's kernel or seccomp profile. See [Requirements](#requirements) |
 | A user "does not exist" | They must match the LDAP filter exactly once |
+| A group "does not exist" | It must match `OCISYNC_LDAP_GROUP_FILTER` exactly once, under `OCISYNC_LDAP_GROUP_BASE_DN` |
+| A group's members have no access | `OCISYNC_LDAP_MEMBER_FILTER` must find the group by the member's DN. They get it at their next sign-in, or within the hour |
+| Nobody can sign in after setting up groups | The service account must be allowed to search the groups: a failed group search refuses the sign-in |
 
 ## Development
 

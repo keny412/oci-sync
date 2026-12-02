@@ -1107,6 +1107,14 @@ type DecideRequest struct {
 // DecideRequestAction defines model for DecideRequest.Action.
 type DecideRequestAction string
 
+// DirectoryGroup defines model for DirectoryGroup.
+type DirectoryGroup struct {
+	// Dn Distinguished name
+	Dn      string             `json:"dn"`
+	GroupId openapi_types.UUID `json:"groupId"`
+	Name    string             `json:"name"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Code      string  `json:"code"`
@@ -1209,6 +1217,15 @@ type FirewallEntryBasis string
 
 // FirewallEntryRoute defines model for FirewallEntry.Route.
 type FirewallEntryRoute string
+
+// GroupMember defines model for GroupMember.
+type GroupMember struct {
+	// Dn Distinguished name
+	Dn      string             `json:"dn"`
+	GroupId openapi_types.UUID `json:"groupId"`
+	Name    string             `json:"name"`
+	Role    ProjectRole        `json:"role"`
+}
 
 // Image defines model for Image.
 type Image struct {
@@ -1368,6 +1385,15 @@ type Place struct {
 	ImageId  openapi_types.UUID `json:"imageId"`
 	Platform string             `json:"platform"`
 	Tag      string             `json:"tag"`
+}
+
+// PlatformGroupRoleGrant defines model for PlatformGroupRoleGrant.
+type PlatformGroupRoleGrant struct {
+	// Dn Distinguished name
+	Dn      string             `json:"dn"`
+	GroupId openapi_types.UUID `json:"groupId"`
+	Name    string             `json:"name"`
+	Role    PlatformRole       `json:"role"`
 }
 
 // PlatformPolicy defines model for PlatformPolicy.
@@ -2069,6 +2095,9 @@ type UpdateTrustPolicyRequest struct {
 	TestId  *openapi_types.UUID `json:"testId,omitempty"`
 }
 
+// Group defines model for Group.
+type Group = string
+
 // ImageId defines model for ImageId.
 type ImageId = openapi_types.UUID
 
@@ -2201,6 +2230,9 @@ type StartTrustTestJSONRequestBody = TrustTestRequest
 // UpdateFeedJSONRequestBody defines body for UpdateFeed for application/json ContentType.
 type UpdateFeedJSONRequestBody = UpdateFeedRequest
 
+// PutGroupMemberJSONRequestBody defines body for PutGroupMember for application/json ContentType.
+type PutGroupMemberJSONRequestBody = MemberRoleRequest
+
 // PutMemberJSONRequestBody defines body for PutMember for application/json ContentType.
 type PutMemberJSONRequestBody = MemberRoleRequest
 
@@ -2278,6 +2310,15 @@ type ServerInterface interface {
 
 	// (GET /platform/firewall.csv)
 	ExportFirewall(w http.ResponseWriter, r *http.Request)
+
+	// (GET /platform/group-roles)
+	ListPlatformGroupRoles(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /platform/group-roles/{role}/{group})
+	RevokePlatformGroupRole(w http.ResponseWriter, r *http.Request, role PlatformRole, group Group)
+
+	// (PUT /platform/group-roles/{role}/{group})
+	GrantPlatformGroupRole(w http.ResponseWriter, r *http.Request, role PlatformRole, group Group)
 
 	// (GET /platform/policy)
 	GetPlatformPolicy(w http.ResponseWriter, r *http.Request)
@@ -2401,6 +2442,15 @@ type ServerInterface interface {
 
 	// (GET /projects/{projectId}/dashboard)
 	GetDashboard(w http.ResponseWriter, r *http.Request, projectId ProjectId)
+
+	// (GET /projects/{projectId}/groups)
+	ListGroupMembers(w http.ResponseWriter, r *http.Request, projectId ProjectId)
+
+	// (DELETE /projects/{projectId}/groups/{group})
+	RemoveGroupMember(w http.ResponseWriter, r *http.Request, projectId ProjectId, group Group)
+
+	// (PUT /projects/{projectId}/groups/{group})
+	PutGroupMember(w http.ResponseWriter, r *http.Request, projectId ProjectId, group Group)
 
 	// (GET /projects/{projectId}/images)
 	ListImages(w http.ResponseWriter, r *http.Request, projectId ProjectId)
@@ -2612,6 +2662,21 @@ func (_ Unimplemented) ExportFirewall(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /platform/group-roles)
+func (_ Unimplemented) ListPlatformGroupRoles(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /platform/group-roles/{role}/{group})
+func (_ Unimplemented) RevokePlatformGroupRole(w http.ResponseWriter, r *http.Request, role PlatformRole, group Group) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /platform/group-roles/{role}/{group})
+func (_ Unimplemented) GrantPlatformGroupRole(w http.ResponseWriter, r *http.Request, role PlatformRole, group Group) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /platform/policy)
 func (_ Unimplemented) GetPlatformPolicy(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2814,6 +2879,21 @@ func (_ Unimplemented) GetProject(w http.ResponseWriter, r *http.Request, projec
 
 // (GET /projects/{projectId}/dashboard)
 func (_ Unimplemented) GetDashboard(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /projects/{projectId}/groups)
+func (_ Unimplemented) ListGroupMembers(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /projects/{projectId}/groups/{group})
+func (_ Unimplemented) RemoveGroupMember(w http.ResponseWriter, r *http.Request, projectId ProjectId, group Group) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /projects/{projectId}/groups/{group})
+func (_ Unimplemented) PutGroupMember(w http.ResponseWriter, r *http.Request, projectId ProjectId, group Group) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3457,6 +3537,90 @@ func (siw *ServerInterfaceWrapper) ExportFirewall(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportFirewall(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPlatformGroupRoles operation middleware
+func (siw *ServerInterfaceWrapper) ListPlatformGroupRoles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPlatformGroupRoles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokePlatformGroupRole operation middleware
+func (siw *ServerInterfaceWrapper) RevokePlatformGroupRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "role" -------------
+	var role PlatformRole
+
+	err = runtime.BindStyledParameterWithOptions("simple", "role", chi.URLParam(r, "role"), &role, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "role", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var group Group
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", chi.URLParam(r, "group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokePlatformGroupRole(w, r, role, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GrantPlatformGroupRole operation middleware
+func (siw *ServerInterfaceWrapper) GrantPlatformGroupRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "role" -------------
+	var role PlatformRole
+
+	err = runtime.BindStyledParameterWithOptions("simple", "role", chi.URLParam(r, "role"), &role, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "role", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var group Group
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", chi.URLParam(r, "group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GrantPlatformGroupRole(w, r, role, group)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4304,6 +4468,102 @@ func (siw *ServerInterfaceWrapper) GetDashboard(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetDashboard(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGroupMembers operation middleware
+func (siw *ServerInterfaceWrapper) ListGroupMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGroupMembers(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveGroupMember operation middleware
+func (siw *ServerInterfaceWrapper) RemoveGroupMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var group Group
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", chi.URLParam(r, "group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveGroupMember(w, r, projectId, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutGroupMember operation middleware
+func (siw *ServerInterfaceWrapper) PutGroupMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var group Group
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", chi.URLParam(r, "group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutGroupMember(w, r, projectId, group)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5975,6 +6235,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/projects/{projectId}/members/{username}", wrapper.PutMember)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/projects/{projectId}/groups", wrapper.ListGroupMembers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/projects/{projectId}/groups/{group}", wrapper.RemoveGroupMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/projects/{projectId}/groups/{group}", wrapper.PutGroupMember)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/projects/{projectId}/registries", wrapper.ListProjectRegistries)
 	})
 	r.Group(func(r chi.Router) {
@@ -6216,6 +6485,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/platform/roles/{role}/{username}", wrapper.GrantPlatformRole)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/platform/group-roles", wrapper.ListPlatformGroupRoles)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/platform/group-roles/{role}/{group}", wrapper.RevokePlatformGroupRole)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/platform/group-roles/{role}/{group}", wrapper.GrantPlatformGroupRole)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/platform/risk-managers", wrapper.ListRiskManagers)
@@ -6777,6 +7055,112 @@ type ExportFirewalldefaultJSONResponse struct {
 }
 
 func (response ExportFirewalldefaultJSONResponse) VisitExportFirewallResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPlatformGroupRolesRequestObject struct {
+}
+
+type ListPlatformGroupRolesResponseObject interface {
+	VisitListPlatformGroupRolesResponse(w http.ResponseWriter) error
+}
+
+type ListPlatformGroupRoles200JSONResponse []PlatformGroupRoleGrant
+
+func (response ListPlatformGroupRoles200JSONResponse) VisitListPlatformGroupRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPlatformGroupRolesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListPlatformGroupRolesdefaultJSONResponse) VisitListPlatformGroupRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokePlatformGroupRoleRequestObject struct {
+	Role  PlatformRole `json:"role"`
+	Group Group        `json:"group"`
+}
+
+type RevokePlatformGroupRoleResponseObject interface {
+	VisitRevokePlatformGroupRoleResponse(w http.ResponseWriter) error
+}
+
+type RevokePlatformGroupRole204Response struct {
+}
+
+func (response RevokePlatformGroupRole204Response) VisitRevokePlatformGroupRoleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokePlatformGroupRoledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RevokePlatformGroupRoledefaultJSONResponse) VisitRevokePlatformGroupRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantPlatformGroupRoleRequestObject struct {
+	Role  PlatformRole `json:"role"`
+	Group Group        `json:"group"`
+}
+
+type GrantPlatformGroupRoleResponseObject interface {
+	VisitGrantPlatformGroupRoleResponse(w http.ResponseWriter) error
+}
+
+type GrantPlatformGroupRole204Response struct {
+}
+
+func (response GrantPlatformGroupRole204Response) VisitGrantPlatformGroupRoleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type GrantPlatformGroupRoledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GrantPlatformGroupRoledefaultJSONResponse) VisitGrantPlatformGroupRoleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -8313,6 +8697,114 @@ type GetDashboarddefaultJSONResponse struct {
 }
 
 func (response GetDashboarddefaultJSONResponse) VisitGetDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupMembersRequestObject struct {
+	ProjectId ProjectId `json:"projectId"`
+}
+
+type ListGroupMembersResponseObject interface {
+	VisitListGroupMembersResponse(w http.ResponseWriter) error
+}
+
+type ListGroupMembers200JSONResponse []GroupMember
+
+func (response ListGroupMembers200JSONResponse) VisitListGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupMembersdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListGroupMembersdefaultJSONResponse) VisitListGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupMemberRequestObject struct {
+	ProjectId ProjectId `json:"projectId"`
+	Group     Group     `json:"group"`
+}
+
+type RemoveGroupMemberResponseObject interface {
+	VisitRemoveGroupMemberResponse(w http.ResponseWriter) error
+}
+
+type RemoveGroupMember204Response struct {
+}
+
+func (response RemoveGroupMember204Response) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveGroupMemberdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RemoveGroupMemberdefaultJSONResponse) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutGroupMemberRequestObject struct {
+	ProjectId ProjectId `json:"projectId"`
+	Group     Group     `json:"group"`
+	Body      *PutGroupMemberJSONRequestBody
+}
+
+type PutGroupMemberResponseObject interface {
+	VisitPutGroupMemberResponse(w http.ResponseWriter) error
+}
+
+type PutGroupMember204Response struct {
+}
+
+func (response PutGroupMember204Response) VisitPutGroupMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutGroupMemberdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutGroupMemberdefaultJSONResponse) VisitPutGroupMemberResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -10117,6 +10609,15 @@ type StrictServerInterface interface {
 	// (GET /platform/firewall.csv)
 	ExportFirewall(ctx context.Context, request ExportFirewallRequestObject) (ExportFirewallResponseObject, error)
 
+	// (GET /platform/group-roles)
+	ListPlatformGroupRoles(ctx context.Context, request ListPlatformGroupRolesRequestObject) (ListPlatformGroupRolesResponseObject, error)
+
+	// (DELETE /platform/group-roles/{role}/{group})
+	RevokePlatformGroupRole(ctx context.Context, request RevokePlatformGroupRoleRequestObject) (RevokePlatformGroupRoleResponseObject, error)
+
+	// (PUT /platform/group-roles/{role}/{group})
+	GrantPlatformGroupRole(ctx context.Context, request GrantPlatformGroupRoleRequestObject) (GrantPlatformGroupRoleResponseObject, error)
+
 	// (GET /platform/policy)
 	GetPlatformPolicy(ctx context.Context, request GetPlatformPolicyRequestObject) (GetPlatformPolicyResponseObject, error)
 
@@ -10239,6 +10740,15 @@ type StrictServerInterface interface {
 
 	// (GET /projects/{projectId}/dashboard)
 	GetDashboard(ctx context.Context, request GetDashboardRequestObject) (GetDashboardResponseObject, error)
+
+	// (GET /projects/{projectId}/groups)
+	ListGroupMembers(ctx context.Context, request ListGroupMembersRequestObject) (ListGroupMembersResponseObject, error)
+
+	// (DELETE /projects/{projectId}/groups/{group})
+	RemoveGroupMember(ctx context.Context, request RemoveGroupMemberRequestObject) (RemoveGroupMemberResponseObject, error)
+
+	// (PUT /projects/{projectId}/groups/{group})
+	PutGroupMember(ctx context.Context, request PutGroupMemberRequestObject) (PutGroupMemberResponseObject, error)
 
 	// (GET /projects/{projectId}/images)
 	ListImages(ctx context.Context, request ListImagesRequestObject) (ListImagesResponseObject, error)
@@ -10771,6 +11281,84 @@ func (sh *strictHandler) ExportFirewall(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportFirewallResponseObject); ok {
 		if err := validResponse.VisitExportFirewallResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPlatformGroupRoles operation middleware
+func (sh *strictHandler) ListPlatformGroupRoles(w http.ResponseWriter, r *http.Request) {
+	var request ListPlatformGroupRolesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPlatformGroupRoles(ctx, request.(ListPlatformGroupRolesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPlatformGroupRoles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPlatformGroupRolesResponseObject); ok {
+		if err := validResponse.VisitListPlatformGroupRolesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokePlatformGroupRole operation middleware
+func (sh *strictHandler) RevokePlatformGroupRole(w http.ResponseWriter, r *http.Request, role PlatformRole, group Group) {
+	var request RevokePlatformGroupRoleRequestObject
+
+	request.Role = role
+	request.Group = group
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokePlatformGroupRole(ctx, request.(RevokePlatformGroupRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokePlatformGroupRole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokePlatformGroupRoleResponseObject); ok {
+		if err := validResponse.VisitRevokePlatformGroupRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GrantPlatformGroupRole operation middleware
+func (sh *strictHandler) GrantPlatformGroupRole(w http.ResponseWriter, r *http.Request, role PlatformRole, group Group) {
+	var request GrantPlatformGroupRoleRequestObject
+
+	request.Role = role
+	request.Group = group
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GrantPlatformGroupRole(ctx, request.(GrantPlatformGroupRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GrantPlatformGroupRole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GrantPlatformGroupRoleResponseObject); ok {
+		if err := validResponse.VisitGrantPlatformGroupRoleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -11896,6 +12484,93 @@ func (sh *strictHandler) GetDashboard(w http.ResponseWriter, r *http.Request, pr
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDashboardResponseObject); ok {
 		if err := validResponse.VisitGetDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGroupMembers operation middleware
+func (sh *strictHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
+	var request ListGroupMembersRequestObject
+
+	request.ProjectId = projectId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGroupMembers(ctx, request.(ListGroupMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGroupMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGroupMembersResponseObject); ok {
+		if err := validResponse.VisitListGroupMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveGroupMember operation middleware
+func (sh *strictHandler) RemoveGroupMember(w http.ResponseWriter, r *http.Request, projectId ProjectId, group Group) {
+	var request RemoveGroupMemberRequestObject
+
+	request.ProjectId = projectId
+	request.Group = group
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveGroupMember(ctx, request.(RemoveGroupMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveGroupMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveGroupMemberResponseObject); ok {
+		if err := validResponse.VisitRemoveGroupMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutGroupMember operation middleware
+func (sh *strictHandler) PutGroupMember(w http.ResponseWriter, r *http.Request, projectId ProjectId, group Group) {
+	var request PutGroupMemberRequestObject
+
+	request.ProjectId = projectId
+	request.Group = group
+
+	var body PutGroupMemberJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutGroupMember(ctx, request.(PutGroupMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutGroupMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutGroupMemberResponseObject); ok {
+		if err := validResponse.VisitPutGroupMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

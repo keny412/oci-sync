@@ -65,6 +65,12 @@ spec:
             {{- $_ := set $env "LDAP_USERNAME_ATTR" .usernameAttr }}
             {{- $_ := set $env "LDAP_DISPLAY_NAME_ATTR" .displayNameAttr }}
             {{- $_ := set $env "LDAP_EMAIL_ATTR" .emailAttr }}
+            {{- if .groupBaseDN }}
+            {{- $_ := set $env "LDAP_GROUP_BASE_DN" .groupBaseDN }}
+            {{- $_ := set $env "LDAP_GROUP_FILTER" .groupFilter }}
+            {{- $_ := set $env "LDAP_MEMBER_FILTER" .memberFilter }}
+            {{- $_ := set $env "LDAP_GROUP_NAME_ATTR" .groupNameAttr }}
+            {{- end }}
             {{- $_ := set $env "LDAP_CA_FILE" (include "oci-sync.caPath" $.Values.ca.ldap) }}
             {{- end }}
             {{- end }}

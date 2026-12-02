@@ -3,10 +3,10 @@ SELECT * FROM users WHERE username = $1;
 -- name: UserByID :one
 SELECT * FROM users WHERE id = $1;
 -- name: UpsertLDAPUser :one
-INSERT INTO users (username, source, display_name, email, directory_checked_at)
-VALUES ($1, 'ldap', $2, $3, now())
+INSERT INTO users (username, source, display_name, email, group_dns, directory_checked_at)
+VALUES ($1, 'ldap', $2, $3, sqlc.arg(group_dns)::text[], now())
 ON CONFLICT (username) DO UPDATE SET display_name = excluded.display_name,
-    email = excluded.email, directory_checked_at = now(), disabled = false
+    email = excluded.email, group_dns = excluded.group_dns, directory_checked_at = now(), disabled = false
 WHERE users.source = 'ldap'
 RETURNING *;
 -- name: UpsertBreakGlass :one
@@ -52,11 +52,21 @@ FROM login_failures WHERE username = $1 AND at > now() - interval '15 minutes';
 DELETE FROM login_failures
 WHERE (username = $1 AND remote_ip = $2) OR at < now() - interval '1 day';
 
+-- Roles held directly or through a directory group.
 -- name: PlatformRolesOf :many
-SELECT role FROM platform_roles WHERE user_id = $1;
+SELECT role FROM platform_roles WHERE platform_roles.user_id = $1
+UNION
+SELECT r.role FROM platform_group_roles r JOIN directory_groups g ON g.id = r.group_id
+    JOIN users u ON g.dn = ANY(u.group_dns) WHERE u.id = $1;
+-- The highest role per project, held directly or through a directory group.
 -- name: MembershipsOf :many
-SELECT m.project_id, m.role, p.owners_only_rules
-FROM project_members m JOIN projects p ON p.id = m.project_id WHERE m.user_id = $1;
+SELECT DISTINCT ON (x.project_id) x.project_id, x.role::text AS role, p.owners_only_rules
+FROM (SELECT m.project_id, m.role FROM project_members m WHERE m.user_id = $1
+      UNION ALL
+      SELECT gm.project_id, gm.role FROM project_group_members gm JOIN directory_groups g ON g.id = gm.group_id
+          JOIN users u ON g.dn = ANY(u.group_dns) WHERE u.id = $1) x
+JOIN projects p ON p.id = x.project_id
+ORDER BY x.project_id, array_position(ARRAY['owner', 'developer', 'read_only'], x.role);
 -- name: RiskManagedBy :many
 SELECT project_id FROM risk_manager_assignments WHERE user_id = $1;
 -- name: ListPlatformRoles :many
@@ -66,6 +76,18 @@ FROM platform_roles r JOIN users u ON u.id = r.user_id ORDER BY r.role, u.userna
 INSERT INTO platform_roles (user_id, role) VALUES ($1, $2) ON CONFLICT DO NOTHING;
 -- name: RevokePlatformRole :execrows
 DELETE FROM platform_roles WHERE user_id = $1 AND role = $2;
+-- name: UpsertDirectoryGroup :one
+INSERT INTO directory_groups (dn, name) VALUES ($1, $2)
+ON CONFLICT (dn) DO UPDATE SET name = excluded.name
+RETURNING *;
+-- name: ListPlatformGroupRoles :many
+SELECT g.id AS group_id, g.name, g.dn, r.role
+FROM platform_group_roles r JOIN directory_groups g ON g.id = r.group_id ORDER BY r.role, lower(g.name);
+-- name: GrantPlatformGroupRole :execrows
+INSERT INTO platform_group_roles (group_id, role) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+-- name: RevokePlatformGroupRole :execrows
+DELETE FROM platform_group_roles r USING directory_groups g
+WHERE g.id = r.group_id AND lower(g.name) = lower(sqlc.arg(name)) AND r.role = sqlc.arg(role);
 -- name: ListRiskManagers :many
 SELECT a.project_id, p.slug, u.id AS user_id, u.username, u.display_name
 FROM risk_manager_assignments a JOIN users u ON u.id = a.user_id JOIN projects p ON p.id = a.project_id
@@ -104,6 +126,19 @@ ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role;
 DELETE FROM project_members WHERE project_id = $1 AND user_id = $2;
 -- name: CountOwners :one
 SELECT count(*) FROM project_members WHERE project_id = $1 AND role = 'owner';
+
+-- name: ListGroupMembers :many
+SELECT g.id AS group_id, g.name, g.dn, m.role
+FROM project_group_members m JOIN directory_groups g ON g.id = m.group_id WHERE m.project_id = $1 ORDER BY lower(g.name);
+-- name: GroupMemberRole :one
+SELECT role FROM project_group_members WHERE project_id = $1 AND group_id = $2;
+-- name: PutGroupMember :exec
+INSERT INTO project_group_members (project_id, group_id, role) VALUES ($1, $2, $3)
+ON CONFLICT (project_id, group_id) DO UPDATE SET role = excluded.role;
+-- name: RemoveGroupMember :many
+DELETE FROM project_group_members m USING directory_groups g
+WHERE g.id = m.group_id AND m.project_id = $1 AND lower(g.name) = lower(sqlc.arg(name))
+RETURNING m.role;
 
 -- name: InsertAudit :exec
 INSERT INTO audit_log (actor_id, actor, auth_method, remote_ip, request_id, scope,

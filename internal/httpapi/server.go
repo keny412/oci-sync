@@ -348,6 +348,10 @@ func classify(err error) apiError {
 		return apiError{http.StatusTooManyRequests, "too_many_attempts", err.Error()}
 	case errors.Is(err, auth.ErrUnknownUser), errors.Is(err, auth.ErrLocalAccount), errors.Is(err, auth.ErrDisabledUser):
 		return apiError{http.StatusUnprocessableEntity, "invalid_user", err.Error()}
+	case errors.Is(err, auth.ErrUnknownGroup), errors.Is(err, auth.ErrAmbiguousGroup):
+		return apiError{http.StatusUnprocessableEntity, "invalid_group", err.Error()}
+	case errors.Is(err, auth.ErrGroupsOff):
+		return apiError{http.StatusUnprocessableEntity, "groups_off", err.Error()}
 	case db.IsNotFound(err):
 		return errNotFound
 	}

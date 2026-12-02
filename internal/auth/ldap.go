@@ -17,20 +17,32 @@ import (
 	"ocisync/internal/config"
 )
 
-// Identity is a person as the directory describes them.
-type Identity struct{ Username, DisplayName, Email string }
+// Identity is a person as the directory describes them. Groups are the DNs
+// of the groups they are in, in lower case.
+type Identity struct {
+	Username, DisplayName, Email string
+	Groups                       []string
+}
+
+// Group is a directory group. The DN is in lower case.
+type Group struct{ DN, Name string }
 
 var (
 	ErrUnknownUser     = errors.New("no such user in the directory")
 	ErrBadCredentials  = errors.New("wrong username or password")
+	ErrUnknownGroup    = errors.New("no such group in the directory")
+	ErrGroupsOff       = errors.New("directory groups are not configured")
 	errNoDirectory     = errors.New("no directory is configured")
 	errAmbiguousFilter = errors.New("the LDAP filter matches more than one entry")
+	ErrAmbiguousGroup  = errors.New("more than one directory group has this name")
 )
 
 // Directory is the identity source. LDAP implements it.
 type Directory interface {
 	Lookup(ctx context.Context, username string) (Identity, error)
 	Authenticate(ctx context.Context, username, password string) (Identity, error)
+	// Group finds a group by its name.
+	Group(ctx context.Context, name string) (Group, error)
 }
 
 type noDirectory struct{}
@@ -41,6 +53,7 @@ func (noDirectory) Lookup(context.Context, string) (Identity, error) {
 func (noDirectory) Authenticate(context.Context, string, string) (Identity, error) {
 	return Identity{}, ErrBadCredentials
 }
+func (noDirectory) Group(context.Context, string) (Group, error) { return Group{}, ErrGroupsOff }
 
 type LDAP struct {
 	cfg  config.LDAP
@@ -125,7 +138,64 @@ func (l *LDAP) find(username string) (*ldap.Conn, string, Identity, error) {
 	if id.Username == "" {
 		return fail(fmt.Errorf("LDAP entry %s has no %s", e.DN, l.cfg.UsernameAttr))
 	}
+	if id.Groups, err = l.groupsOf(c, e.DN); err != nil {
+		return fail(err)
+	}
 	return c, e.DN, id, nil
+}
+
+// groupsOf lists the groups a user is in. Without groups configured, none.
+func (l *LDAP) groupsOf(c *ldap.Conn, dn string) ([]string, error) {
+	groups := []string{}
+	if l.cfg.GroupBaseDN == "" {
+		return groups, nil
+	}
+	res, err := c.Search(ldap.NewSearchRequest(l.cfg.GroupBaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
+		0, int(l.cfg.Timeout.Seconds()), false, fmt.Sprintf(l.cfg.MemberFilter, ldap.EscapeFilter(dn)), []string{"1.1"}, nil))
+	if err != nil {
+		// A partial list would take away access without saying why.
+		return nil, fmt.Errorf("LDAP group search: %w", err)
+	}
+	for _, e := range res.Entries {
+		groups = append(groups, strings.ToLower(e.DN))
+	}
+	return groups, nil
+}
+
+func (l *LDAP) Group(_ context.Context, name string) (Group, error) {
+	if l.cfg.GroupBaseDN == "" {
+		return Group{}, ErrGroupsOff
+	}
+	if !plausible(name) {
+		return Group{}, ErrUnknownGroup
+	}
+	c, err := l.connect()
+	if err != nil {
+		return Group{}, err
+	}
+	defer c.Close()
+	if err := c.Bind(l.cfg.BindDN, l.cfg.BindPassword); err != nil {
+		return Group{}, fmt.Errorf("LDAP service bind: %w", err)
+	}
+	res, err := c.Search(ldap.NewSearchRequest(l.cfg.GroupBaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
+		2, int(l.cfg.Timeout.Seconds()), false, fmt.Sprintf(l.cfg.GroupFilter, ldap.EscapeFilter(strings.TrimSpace(name))),
+		[]string{l.cfg.GroupNameAttr}, nil))
+	if err != nil {
+		return Group{}, fmt.Errorf("LDAP group search: %w", err)
+	}
+	switch len(res.Entries) {
+	case 0:
+		return Group{}, ErrUnknownGroup
+	case 1:
+	default:
+		return Group{}, ErrAmbiguousGroup
+	}
+	e := res.Entries[0]
+	g := Group{DN: strings.ToLower(e.DN), Name: e.GetAttributeValue(l.cfg.GroupNameAttr)}
+	if g.Name == "" {
+		g.Name = strings.TrimSpace(name)
+	}
+	return g, nil
 }
 
 func plausible(username string) bool {
