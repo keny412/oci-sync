@@ -11,6 +11,7 @@ import { SessionProvider, useAdmin, useMe, useProjects, useSessionQuery } from '
 import { Account } from '@/pages/account'
 import { Decisions } from '@/pages/decisions'
 import { Login } from '@/pages/login'
+import { Overview } from '@/pages/overview'
 import { Audit, Cache, Databases, Firewall, Policies, Projects, Roles } from '@/pages/platform/general'
 import { Registries } from '@/pages/platform/registries'
 import { Signing } from '@/pages/platform/signing'
@@ -28,6 +29,8 @@ function Home() {
   const projects = useProjects()
   const me = useMe()
   const admin = useAdmin()
+  // With several projects, the start is what they have in common. With one, it is that project.
+  if (projects.length > 1) return <Overview />
   if (projects.length) return <Navigate to={`/p/${(projects.find((p) => !p.archived) ?? projects[0]).id}`} replace />
   if (admin) return <Navigate to="/platform/projects" replace />
   return <Page title="Welcome"><Card><Empty icon={<FolderKanban />} title="You are not a member of any project yet">Ask a project owner to add {me.username}.</Empty></Card></Page>

@@ -9,7 +9,7 @@ const shots = process.env.SHOTS
 const platform = ['projects', 'roles', 'registries', 'databases', 'signing', 'policies', 'cache', 'firewall', 'audit'].map((p) => '/platform/' + p)
 const project = ['', '/risks', '/risks?tab=whitelist', '/images', '/rules', '/rules/new', '/pushes']
 const settings = ['general', 'members', 'policies', 'notifications'].map((t) => '/settings?tab=' + t)
-const plan = { olivia: [...project, ...settings].map((p) => P + p).concat('/account', '/nowhere'), breakglass: platform, rita: ['/decisions', P + '/risks?tab=whitelist', P + '/settings'], rose: [P, P + '/rules'] }
+const plan = { olivia: [...project, ...settings].map((p) => P + p).concat('/account', '/nowhere'), breakglass: platform, rita: ['/decisions', P + '/risks?tab=whitelist', P + '/settings'], rose: [P, P + '/rules'], audrey: ['/'] }
 const views = [{ width: 1280, height: 900 }, { width: 390, height: 844 }]
 
 async function check(page, name, off) {
