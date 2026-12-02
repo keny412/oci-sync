@@ -260,6 +260,26 @@ scene('an owner manages the project', async () => {
   await end(page)
 })
 
+scene('the overview shows every project', async () => {
+  const page = await open('audrey')
+  await page.goto('/'); await settled(page)
+  await page.getByRole('heading', { name: 'Overview', level: 1 }).waitFor()
+  const table = page.getByRole('region', { name: 'Projects' })
+  for (const name of ['mine', 'other']) await table.getByRole('link', { name, exact: true }).waitFor()
+  await table.getByRole('link', { name: /blocked in mine$/ }).click()
+  await page.getByRole('heading', { name: 'Images', level: 1 }).waitFor()
+  assert.ok(page.url().endsWith(P + '/images?status=blocked'), page.url())
+  await page.getByRole('button', { name: /Switch project$/ }).click()
+  await page.getByRole('menuitem', { name: 'All projects' }).click()
+  await page.getByRole('heading', { name: 'Overview', level: 1 }).waitFor()
+  await end(page)
+  // With a single project, the start is that project.
+  const one = await open('olivia')
+  await one.goto('/'); await one.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor()
+  assert.equal(await one.getByRole('link', { name: 'All projects' }).count(), 0)
+  await end(one)
+})
+
 scene('the API is documented', async () => {
   const page = await open('dave')
   await page.goto(P); await settled(page)

@@ -327,6 +327,10 @@ Interface, dashboard, search and firewall allowlist (phase 7):
 88. "Critical" and "High" on the dashboard count distinct findings in current
     versions, accepted or not. The trend adds up per image what its scan said on
     that day, so a package in ten images counts ten times there.
+88a. Someone with several projects starts on an overview of all of them. It
+    adds up each project's dashboard, which it gets from the same API, so a
+    finding in two projects counts twice there, and says so. Archived projects
+    are left out of the sums. With one project, the start is its dashboard.
 89. The trend reaches back 30 days. Scans are kept for 90.
 90. Search finds projects, rules, images, digests and accepted risks by part of
     their name, and images with a vulnerability by its whole identifier. An

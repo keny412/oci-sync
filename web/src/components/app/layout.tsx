@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Boxes, Check, ChevronsUpDown, ClipboardCheck, Cog, FileCode2, History, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, Monitor, Moon, Search, Settings2, ShieldCheck, Sun, Workflow } from 'lucide-react'
+import { Boxes, Check, ChevronsUpDown, ClipboardCheck, Cog, FileCode2, History, KeyRound, LayoutDashboard, LayoutGrid, LogOut, Menu as MenuIcon, Monitor, Moon, Search, Settings2, ShieldCheck, Sun, Workflow } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -28,8 +28,10 @@ function Nav({ close }: { close?: () => void }) {
   const a = me.projects.find((p) => p.projectId === pid)
   const platform = useLocation().pathname.startsWith('/platform')
   const head = 'px-3 pt-5 pb-1.5 text-xs font-semibold text-muted'
+  const several = useProjects().length > 1
   return (
     <nav aria-label="Main" className="px-3 pb-6">
+      {several && <ul className="pt-4"><Item to="/" end icon={<LayoutGrid />} close={close}>All projects</Item></ul>}
       {pid && <><h2 className={head}>Project</h2><ul className="space-y-0.5">
         <Item to={`/p/${pid}`} end icon={<LayoutDashboard />} close={close}>Dashboard</Item>
         <Item to={`/p/${pid}/risks`} icon={<ShieldCheck />} close={close}>Risk whitelist</Item>
@@ -61,12 +63,14 @@ function Switcher() {
   const go = useNavigate()
   const pid = useCurrentProject()
   const p = projects.find((x) => x.id === pid)
+  const overview = useLocation().pathname === '/' && projects.length > 1
   if (!projects.length) return null
   return (
     <Menu>
-      <MenuTrigger asChild><Button variant="outline" className="max-w-40 min-w-0 px-3 sm:max-w-64" aria-label={`Project: ${p?.displayName ?? 'none'}. Switch project`}><span className="truncate">{p?.displayName ?? 'Select a project'}</span><ChevronsUpDown aria-hidden /></Button></MenuTrigger>
+      <MenuTrigger asChild><Button variant="outline" className="max-w-40 min-w-0 px-3 sm:max-w-64" aria-label={`Project: ${overview ? 'all' : p?.displayName ?? 'none'}. Switch project`}><span className="truncate">{overview ? 'All projects' : p?.displayName ?? 'Select a project'}</span><ChevronsUpDown aria-hidden /></Button></MenuTrigger>
       <MenuContent label="Projects" align="start"><MenuLabel>Projects</MenuLabel>
-        {projects.map((x) => <MenuItem key={x.id} onSelect={() => go(`/p/${x.id}`)}><span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.displayName}</span><span className="block truncate text-xs text-muted">{x.slug}{x.archived && ', archived'}</span></span>{x.id === pid && <Check aria-label="current" />}</MenuItem>)}
+        {projects.length > 1 && <MenuItem onSelect={() => go('/')}><LayoutGrid aria-hidden /><span className="flex-1 font-medium">All projects</span>{overview && <Check aria-label="current" />}</MenuItem>}
+        {projects.map((x) => <MenuItem key={x.id} onSelect={() => go(`/p/${x.id}`)}><span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.displayName}</span><span className="block truncate text-xs text-muted">{x.slug}{x.archived && ', archived'}</span></span>{!overview && x.id === pid && <Check aria-label="current" />}</MenuItem>)}
       </MenuContent>
     </Menu>
   )
