@@ -192,6 +192,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** @description Directory groups whose members have a role in this project. */
+        get: operations["listGroupMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                /** @description The group's name in the directory */
+                group: components["parameters"]["Group"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Gives every member of a directory group a role in this project. A member's highest role counts. */
+        put: operations["putGroupMember"];
+        post?: never;
+        delete: operations["removeGroupMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/registries": {
         parameters: {
             query?: never;
@@ -1295,6 +1335,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/group-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPlatformGroupRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/group-roles/{role}/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role: components["schemas"]["PlatformRole"];
+                /** @description The group's name in the directory */
+                group: components["parameters"]["Group"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Gives every member of a directory group a platform role. */
+        put: operations["grantPlatformGroupRole"];
+        post?: never;
+        delete: operations["revokePlatformGroupRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/risk-managers": {
         parameters: {
             query?: never;
@@ -1483,6 +1560,19 @@ export interface components {
             userId: string;
             username: string;
             displayName: string;
+            role: components["schemas"]["PlatformRole"];
+        };
+        DirectoryGroup: {
+            /** Format: uuid */
+            groupId: string;
+            name: string;
+            /** @description Distinguished name */
+            dn: string;
+        };
+        GroupMember: components["schemas"]["DirectoryGroup"] & {
+            role: components["schemas"]["ProjectRole"];
+        };
+        PlatformGroupRoleGrant: components["schemas"]["DirectoryGroup"] & {
             role: components["schemas"]["PlatformRole"];
         };
         RiskManagerAssignment: {
@@ -2402,6 +2492,8 @@ export interface components {
         RuleId: string;
         RegistryId: string;
         Username: string;
+        /** @description The group's name in the directory */
+        Group: string;
     };
     requestBodies: never;
     headers: never;
@@ -2714,6 +2806,79 @@ export interface operations {
             path: {
                 projectId: components["parameters"]["ProjectId"];
                 username: components["parameters"]["Username"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listGroupMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMember"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    putGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                /** @description The group's name in the directory */
+                group: components["parameters"]["Group"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                /** @description The group's name in the directory */
+                group: components["parameters"]["Group"];
             };
             cookie?: never;
         };
@@ -4620,6 +4785,73 @@ export interface operations {
             path: {
                 role: components["schemas"]["PlatformRole"];
                 username: components["parameters"]["Username"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPlatformGroupRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformGroupRoleGrant"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    grantPlatformGroupRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role: components["schemas"]["PlatformRole"];
+                /** @description The group's name in the directory */
+                group: components["parameters"]["Group"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Granted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    revokePlatformGroupRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role: components["schemas"]["PlatformRole"];
+                /** @description The group's name in the directory */
+                group: components["parameters"]["Group"];
             };
             cookie?: never;
         };

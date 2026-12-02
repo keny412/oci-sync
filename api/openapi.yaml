@@ -128,6 +128,33 @@ paths:
       responses:
         '204': {description: Removed}
         default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/groups:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}]
+    get:
+      tags: [settings]
+      operationId: listGroupMembers
+      description: Directory groups whose members have a role in this project.
+      responses:
+        '200': {description: Groups, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/GroupMember'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /projects/{projectId}/groups/{group}:
+    parameters: [{$ref: '#/components/parameters/ProjectId'}, {$ref: '#/components/parameters/Group'}]
+    put:
+      tags: [settings]
+      operationId: putGroupMember
+      description: Gives every member of a directory group a role in this project. A member's highest role counts.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/MemberRoleRequest'}}}
+      responses:
+        '204': {description: Saved}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [settings]
+      operationId: removeGroupMember
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
   /projects/{projectId}/registries:
     parameters: [{$ref: '#/components/parameters/ProjectId'}]
     get:
@@ -843,6 +870,30 @@ paths:
       responses:
         '204': {description: Revoked}
         default: {$ref: '#/components/responses/Error'}
+  /platform/group-roles:
+    get:
+      tags: [platform]
+      operationId: listPlatformGroupRoles
+      responses:
+        '200': {description: Grants, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/PlatformGroupRoleGrant'}}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/group-roles/{role}/{group}:
+    parameters:
+      - {name: role, in: path, required: true, schema: {$ref: '#/components/schemas/PlatformRole'}}
+      - {$ref: '#/components/parameters/Group'}
+    put:
+      tags: [platform]
+      operationId: grantPlatformGroupRole
+      description: Gives every member of a directory group a platform role.
+      responses:
+        '204': {description: Granted}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [platform]
+      operationId: revokePlatformGroupRole
+      responses:
+        '204': {description: Revoked}
+        default: {$ref: '#/components/responses/Error'}
   /platform/risk-managers:
     get:
       tags: [platform]
@@ -899,6 +950,7 @@ components:
     RuleId: {name: ruleId, in: path, required: true, schema: {type: string, format: uuid}}
     RegistryId: {name: registryId, in: path, required: true, schema: {type: string, format: uuid}}
     Username: {name: username, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+    Group: {name: group, in: path, required: true, description: The group's name in the directory, schema: {type: string, minLength: 1, maxLength: 256}}
   responses:
     Error: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
   schemas:
@@ -1010,6 +1062,21 @@ components:
         username: {type: string}
         displayName: {type: string}
         role: {$ref: '#/components/schemas/PlatformRole'}
+    DirectoryGroup:
+      type: object
+      required: [groupId, name, dn]
+      properties:
+        groupId: {type: string, format: uuid}
+        name: {type: string}
+        dn: {type: string, description: Distinguished name, in lower case}
+    GroupMember:
+      allOf:
+        - {$ref: '#/components/schemas/DirectoryGroup'}
+        - {type: object, required: [role], properties: {role: {$ref: '#/components/schemas/ProjectRole'}}}
+    PlatformGroupRoleGrant:
+      allOf:
+        - {$ref: '#/components/schemas/DirectoryGroup'}
+        - {type: object, required: [role], properties: {role: {$ref: '#/components/schemas/PlatformRole'}}}
     RiskManagerAssignment:
       type: object
       required: [projectId, projectSlug, userId, username, displayName]

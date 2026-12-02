@@ -141,6 +141,20 @@
     },
     "emailAttr": {
      "type": "string"
+    },
+    "groupBaseDN": {
+     "type": "string"
+    },
+    "groupFilter": {
+     "type": "string",
+     "pattern": "%s"
+    },
+    "memberFilter": {
+     "type": "string",
+     "pattern": "%s"
+    },
+    "groupNameAttr": {
+     "type": "string"
     }
    }
   },

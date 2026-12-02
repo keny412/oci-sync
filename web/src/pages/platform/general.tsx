@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Plus, ScrollText, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import { Confirm, FormError, Load, Page, When } from '@/components/app/common'
 import { PolicyFields } from '@/components/app/policy'
@@ -41,15 +41,17 @@ export function Projects() {
   )
 }
 
-function NameDialog({ title, action, run, close, done }: { title: string; action: string; run: (u: string) => Promise<unknown>; close: () => void; done: string }) {
+function NameDialog({ title, action, run, close, done, label = 'Username', hint = 'As in the company directory', children }: { title: string; action: string; run: (u: string) => Promise<unknown>; close: () => void; done: string; label?: string; hint?: string; children?: ReactNode }) {
   const [u, set] = useState('')
   const s = useSave(['platform'])
   return <Dialog open onOpenChange={(o) => !o && close()} title={title}><form className="space-y-4" onSubmit={async (e) => { e.preventDefault(); if (await s.save(() => run(u.trim()), done)) close() }}>
-    <Field label="Username" required hint="As in the company directory">{(a) => <Input {...a} maxLength={128} autoCapitalize="none" spellCheck={false} value={u} onChange={(e) => set(e.target.value)} />}</Field><FormError error={s.error} /><Actions><Button variant="outline" onClick={close}>Cancel</Button><Button type="submit" busy={s.busy}>{action}</Button></Actions></form></Dialog>
+    <Field label={label} required hint={hint}>{(a) => <Input {...a} maxLength={256} autoCapitalize="none" spellCheck={false} value={u} onChange={(e) => set(e.target.value)} />}</Field>{children}<FormError error={s.error} /><Actions><Button variant="outline" onClick={close}>Cancel</Button><Button type="submit" busy={s.busy}>{action}</Button></Actions></form></Dialog>
 }
 
 export function Roles() {
   const roles = useQuery({ queryKey: ['platform', 'roles'], queryFn: () => call(api.GET('/platform/roles')) })
+  const groups = useQuery({ queryKey: ['platform', 'group-roles'], queryFn: () => call(api.GET('/platform/group-roles')) })
+  const [grantGroup, setGrantGroup] = useState<S['PlatformRole'] | null>(null)
   const rms = useQuery({ queryKey: ['platform', 'risk-managers'], queryFn: () => call(api.GET('/platform/risk-managers')) })
   const projects = useAll()
   const qc = useQueryClient()
@@ -63,10 +65,14 @@ export function Roles() {
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <Card><CardHead title="Platform roles" action={<span className="flex gap-2">{(['platform_admin', 'auditor'] as const).map((r) => <Button key={r} size="sm" variant="outline" onClick={() => setGrant(r)}><Plus aria-hidden />{word(r)}</Button>)}</span>} />
           <Load q={roles}>{(list) => !list.length ? <Empty title="Nobody holds a platform role" /> : <Table label="Platform roles"><thead><tr><Th>User</Th><Th>Role</Th><Th><span className="sr-only">Revoke</span></Th></tr></thead><tbody>{list.map((g) => <tr key={g.userId + g.role}><Td><span className="font-medium">{g.displayName}</span><span className="block text-xs text-muted">{g.username}</span></Td><Td>{word(g.role)}</Td><Td className="text-right"><Confirm title={`Revoke ${word(g.role)} from ${g.displayName}?`} text={<p>It takes effect at once.</p>} action="Revoke" danger trigger={(o) => <Button size="sm" variant="outline" onClick={o} aria-label={`Revoke ${word(g.role)} from ${g.displayName}`}>Revoke</Button>} run={async () => { await call(api.DELETE('/platform/roles/{role}/{username}', { params: { path: { role: g.role, username: g.username } } })); await gone('The role was revoked.') }} /></Td></tr>)}</tbody></Table>}</Load></Card>
+        <Card><CardHead title="Platform roles of directory groups" hint="Everyone in the group has the role" action={<span className="flex gap-2">{(['platform_admin', 'auditor'] as const).map((r) => <Button key={r} size="sm" variant="outline" onClick={() => setGrantGroup(r)} aria-label={`Grant ${word(r)} to a group`}><Plus aria-hidden />{word(r)}</Button>)}</span>} />
+          <Load q={groups}>{(list) => !list.length ? <Empty title="No group holds a platform role" /> : <Table label="Platform roles of directory groups"><thead><tr><Th>Group</Th><Th>Role</Th><Th><span className="sr-only">Revoke</span></Th></tr></thead><tbody>{list.map((g) => <tr key={g.groupId + g.role}><Td><span className="font-medium">{g.name}</span><Mono className="block text-xs break-all text-muted">{g.dn}</Mono></Td><Td>{word(g.role)}</Td><Td className="text-right"><Confirm title={`Revoke ${word(g.role)} from group ${g.name}?`} text={<p>Its members lose the role at once, unless they hold it themselves.</p>} action="Revoke" danger trigger={(o) => <Button size="sm" variant="outline" onClick={o} aria-label={`Revoke ${word(g.role)} from group ${g.name}`}>Revoke</Button>} run={async () => { await call(api.DELETE('/platform/group-roles/{role}/{group}', { params: { path: { role: g.role, group: g.name } } })); await gone('The role was revoked.') }} /></Td></tr>)}</tbody></Table>}</Load></Card>
         <Card><CardHead title="Risk managers" hint="They decide on risks of the projects assigned to them" action={<Button size="sm" variant="outline" disabled={!projects.data?.length} onClick={() => { setPid(projects.data?.[0]?.id ?? ''); setRm(true) }}><Plus aria-hidden />Assign</Button>} />
           <Load q={rms}>{(list) => !list.length ? <Empty title="No risk managers yet">Without one, no risk can be validated.</Empty> : <Table label="Risk managers"><thead><tr><Th>User</Th><Th>Project</Th><Th><span className="sr-only">Remove</span></Th></tr></thead><tbody>{list.map((g) => <tr key={g.userId + g.projectId}><Td><span className="font-medium">{g.displayName}</span><span className="block text-xs text-muted">{g.username}</span></Td><Td>{g.projectSlug}</Td><Td className="text-right"><Confirm title={`Remove ${g.displayName} as risk manager of ${g.projectSlug}?`} text={<p>What they decided stays valid.</p>} action="Remove" danger trigger={(o) => <Button size="sm" variant="outline" onClick={o} aria-label={`Remove ${g.displayName} from ${g.projectSlug}`}>Remove</Button>} run={async () => { await call(api.DELETE('/platform/risk-managers/{projectId}/{username}', { params: { path: { projectId: g.projectId, username: g.username } } })); await gone('The risk manager was removed.') }} /></Td></tr>)}</tbody></Table>}</Load></Card>
       </div>
       {grant && <NameDialog title={`Grant ${word(grant)}`} action="Grant" close={() => setGrant(null)} done="The role was granted." run={(username) => call(api.PUT('/platform/roles/{role}/{username}', { params: { path: { role: grant, username } } }))} />}
+      {grantGroup && <NameDialog title={`Grant ${word(grantGroup)} to a group`} action="Grant" label="Group" hint="Its name in the company directory" close={() => setGrantGroup(null)} done="The role was granted." run={(group) => call(api.PUT('/platform/group-roles/{role}/{group}', { params: { path: { role: grantGroup, group } } }))}>
+        {grantGroup === 'platform_admin' && <Alert tone="warn">Whoever can change this group in the directory can then make anyone a platform admin.</Alert>}</NameDialog>}
       {rm && <AssignDialog projects={projects.data ?? []} pid={pid} setPid={setPid} close={() => setRm(false)} />}
     </Page>
   )

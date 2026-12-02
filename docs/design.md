@@ -161,6 +161,13 @@ Identity and projects (added in phase 1)
     requester. As a platform admin it has an owner's other rights.
 19. Directory users are re-verified hourly. Access survives a directory outage
     for 24 hours, then stops. Users removed from the directory are disabled.
+19a. A role can be given to a directory group: project roles by owners, platform
+    roles by admins. Groups are matched on their DN, saved with each user at
+    sign-in and at the hourly check, so leaving a group ends its roles within
+    the hour. The highest role counts. A failed group search fails
+    the sign-in or check like any directory error: a partial list would take
+    access away without a reason. Groups never count as a project's last owner,
+    and risk managers are always people, since a decision is personal.
 20. Sessions last 12 hours, or 1 hour idle. API tokens last at most 365 days and
     cannot create other tokens.
 

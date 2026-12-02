@@ -81,6 +81,12 @@ type CveEnrichment struct {
 	Epss *float32
 }
 
+type DirectoryGroup struct {
+	ID   uuid.UUID
+	Dn   string
+	Name string
+}
+
 type FeedFile struct {
 	Feed    string
 	Name    string
@@ -142,6 +148,11 @@ type NotificationSetting struct {
 	Events    []string
 }
 
+type PlatformGroupRole struct {
+	GroupID uuid.UUID
+	Role    string
+}
+
 type PlatformRole struct {
 	UserID uuid.UUID
 	Role   string
@@ -170,6 +181,12 @@ type Project struct {
 	WindowStart     *int32
 	WindowEnd       *int32
 	Policy          []byte
+}
+
+type ProjectGroupMember struct {
+	ProjectID uuid.UUID
+	GroupID   uuid.UUID
+	Role      string
 }
 
 type ProjectMember struct {
@@ -501,6 +518,7 @@ type User struct {
 	Disabled           bool
 	DirectoryCheckedAt *time.Time
 	CreatedAt          time.Time
+	GroupDns           []string
 }
 
 type VulnFeed struct {

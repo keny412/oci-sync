@@ -48,10 +48,31 @@ func TestMain(m *testing.M) {
 const bgPassword = "break-glass-password-1"
 
 // fakeDir is a directory where every user's password is "pw-<username>".
+// Every group exists unless its name starts with "ghost".
 type fakeDir struct {
 	mu      sync.Mutex
 	missing map[string]bool
+	groups  map[string][]string // username: the DNs of their groups
 	down    bool
+}
+
+func groupDN(name string) string { return "cn=" + strings.ToLower(name) + ",ou=groups,dc=test" }
+
+func (d *fakeDir) Group(_ context.Context, name string) (auth.Group, error) {
+	if strings.HasPrefix(strings.ToLower(name), "ghost") {
+		return auth.Group{}, auth.ErrUnknownGroup
+	}
+	return auth.Group{DN: groupDN(name), Name: name}, nil
+}
+
+// join puts a user in groups, or in none.
+func (d *fakeDir) join(user string, groups ...string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.groups[user] = nil
+	for _, g := range groups {
+		d.groups[user] = append(d.groups[user], groupDN(g))
+	}
 }
 
 func (d *fakeDir) Lookup(_ context.Context, u string) (auth.Identity, error) {
@@ -63,7 +84,7 @@ func (d *fakeDir) Lookup(_ context.Context, u string) (auth.Identity, error) {
 	if d.missing[u] || strings.HasPrefix(u, "ghost") {
 		return auth.Identity{}, auth.ErrUnknownUser
 	}
-	return auth.Identity{Username: u, DisplayName: strings.ToUpper(u)}, nil
+	return auth.Identity{Username: u, DisplayName: strings.ToUpper(u), Groups: d.groups[u]}, nil
 }
 
 func (d *fakeDir) Authenticate(ctx context.Context, u, pw string) (auth.Identity, error) {
@@ -86,7 +107,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	store, owner := dbtest.New(t)
-	d := &fakeDir{missing: map[string]bool{}}
+	d := &fakeDir{missing: map[string]bool{}, groups: map[string][]string{}}
 	pub, priv, err := secrets.GenerateHPKE()
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +249,7 @@ func TestEveryRouteEnforcesTheMatrix(t *testing.T) {
 					p.Method = "session"
 					cred = e.login(name) // fresh each time: logout is in the list
 				}
-				url := strings.NewReplacer("{projectId}", mine, "{username}", "ghost", "{role}", "auditor",
+				url := strings.NewReplacer("{projectId}", mine, "{username}", "ghost", "{group}", "ghosts", "{role}", "auditor",
 					"{tokenId}", uuid.NewString(), "{registryId}", uuid.NewString(), "{testId}", uuid.NewString(), "{keyId}", uuid.NewString(), "{policyId}", uuid.NewString(), "trust-export/{format}", "trust-export/kyverno",
 					"{ruleId}", uuid.NewString(), "{runId}", uuid.NewString(), "{version}", "1",
 					"{imageId}", uuid.NewString(), "{format}", "spdx", "{feed}", "osv", "{riskId}", uuid.NewString()).Replace(path)

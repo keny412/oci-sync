@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { UserPlus } from 'lucide-react'
+import { UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Confirm, FormError, Load, Page } from '@/components/app/common'
@@ -36,7 +36,7 @@ export function ProjectSettings() {
       <Tabs value={params.get('tab') ?? 'general'} onValueChange={(tab) => set({ tab })}>
         <TabList label="Project settings"><Tab value="general">General</Tab><Tab value="members">Members</Tab><Tab value="policies">Policies</Tab><Tab value="notifications">Notifications</Tab></TabList>
         <TabPanel value="general"><General edit={edit} /></TabPanel>
-        <TabPanel value="members"><Members edit={edit} /></TabPanel>
+        <TabPanel value="members"><div className="space-y-5"><Members edit={edit} /><Groups edit={edit} /></div></TabPanel>
         <TabPanel value="policies"><Policies edit={edit} /></TabPanel>
         <TabPanel value="notifications"><Notifications edit={edit} /></TabPanel>
       </Tabs>
@@ -111,6 +111,37 @@ function Members({ edit }: { edit: boolean }) {
       <Dialog open={add} onOpenChange={setAdd} title="Add member"><form className="space-y-4" onSubmit={async (e) => { e.preventDefault(); if (await s.save(() => call(api.PUT('/projects/{projectId}/members/{username}', { ...path(name.trim()), body: { role } })), `${name.trim()} was added.`)) setAdd(false) }}>
         <Field label="Username" required hint="As in the company directory">{(a) => <Input {...a} maxLength={128} autoCapitalize="none" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
         <Field label="Role">{(a) => <Select {...a} value={role} onChange={(e) => setRole(e.target.value as S['ProjectRole'])}>{['owner', 'developer', 'read_only'].map((r) => <option key={r} value={r}>{word(r)}</option>)}</Select>}</Field>
+        <FormError error={s.error} /><Actions><Button variant="outline" onClick={() => setAdd(false)}>Cancel</Button><Button type="submit" busy={s.busy}>Add</Button></Actions></form></Dialog>
+    </Card>
+  )
+}
+
+const roles = ['owner', 'developer', 'read_only'] as const
+
+/** Directory groups: everyone in one has its role. Who is in it, the directory says. */
+function Groups({ edit }: { edit: boolean }) {
+  const { pid } = useProject()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [add, setAdd] = useState(false)
+  const [name, setName] = useState('')
+  const [role, setRole] = useState<S['ProjectRole']>('developer')
+  const s = useSave(['p', pid, 'groups'])
+  const path = (group: string) => ({ params: { path: { projectId: pid, group } } })
+  const q = useQuery({ queryKey: ['p', pid, 'groups'], queryFn: () => call(api.GET('/projects/{projectId}/groups', { params: { path: { projectId: pid } } })) })
+  const put = async (g: S['GroupMember'], next: S['ProjectRole']) => {
+    try { await call(api.PUT('/projects/{projectId}/groups/{group}', { ...path(g.name), body: { role: next } })); toast(`Members of ${g.name} are now ${word(next).toLowerCase()}.`) } catch (x) { toast(message(x), true) }
+    await qc.invalidateQueries()
+  }
+  return (
+    <Card><CardHead title="Directory groups" hint="Everyone in a group has its role. Someone with several roles here has the highest." action={edit && <Button size="sm" variant="outline" onClick={() => { setName(''); setAdd(true) }}><Users aria-hidden />Add group</Button>} />
+      <Load q={q}>{(list) => !list.length ? <Empty icon={<Users />} title="No group has a role here">{edit ? 'Add a group from the company directory to give all its members a role.' : undefined}</Empty> : <Table label="Directory groups"><thead><tr><Th>Group</Th><Th>Role</Th><Th><span className="sr-only">Remove</span></Th></tr></thead><tbody>{list.map((g) => <tr key={g.groupId}><Td><span className="font-medium">{g.name}</span><Mono className="block text-xs break-all text-muted">{g.dn}</Mono></Td>
+        <Td>{edit ? <Select aria-label={`Role of group ${g.name}`} className="w-44" value={g.role} onChange={(e) => put(g, e.target.value as S['ProjectRole'])}>{roles.map((r) => <option key={r} value={r}>{word(r)}</option>)}</Select> : word(g.role)}</Td>
+        <Td className="text-right">{edit && <Confirm title={`Remove group ${g.name}?`} text={<p>Its members lose this role at once. Those who are members here themselves keep their own role.</p>} action="Remove" danger trigger={(o) => <Button size="sm" variant="outline" onClick={o} aria-label={`Remove group ${g.name}`}>Remove</Button>} run={async () => { await call(api.DELETE('/projects/{projectId}/groups/{group}', path(g.name))); toast(`${g.name} was removed.`); await qc.invalidateQueries() }} />}</Td></tr>)}</tbody></Table>}</Load>
+      <Dialog open={add} onOpenChange={setAdd} title="Add group"><form className="space-y-4" onSubmit={async (e) => { e.preventDefault(); if (await s.save(() => call(api.PUT('/projects/{projectId}/groups/{group}', { ...path(name.trim()), body: { role } })), `${name.trim()} was added.`)) { setAdd(false); await qc.invalidateQueries() } }}>
+        <Field label="Group" required hint="Its name in the company directory">{(a) => <Input {...a} maxLength={256} autoCapitalize="none" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label="Role">{(a) => <Select {...a} value={role} onChange={(e) => setRole(e.target.value as S['ProjectRole'])}>{roles.map((r) => <option key={r} value={r}>{word(r)}</option>)}</Select>}</Field>
+        <Alert>Its members get the role from their next request. Who joins or leaves the group in the directory counts from their next sign-in, or within an hour.</Alert>
         <FormError error={s.error} /><Actions><Button variant="outline" onClick={() => setAdd(false)}>Cancel</Button><Button type="submit" busy={s.busy}>Add</Button></Actions></form></Dialog>
     </Card>
   )

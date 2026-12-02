@@ -77,6 +77,21 @@ func startLDAP(t *testing.T) (config.LDAP, *[]string) {
 			return
 		}
 		filters = append(filters, m.Filter)
+		group := func(dn, cn string) {
+			_ = w.Write(r.NewSearchResponseEntry(dn, gldap.WithAttributes(map[string][]string{"cn": {cn}})))
+		}
+		switch base, f := strings.ToLower(m.BaseDN), strings.ToLower(m.Filter); {
+		case base == "ou=fail,dc=x":
+			resp.SetResultCode(gldap.ResultUnwillingToPerform)
+		case base == "ou=g,dc=x" && f == "(member=uid=alice,dc=x)":
+			group("CN=Devs,ou=g,dc=x", "Devs")
+			group("cn=ops,ou=g,dc=x", "ops")
+		case base == "ou=g,dc=x" && f == "(cn=devs)":
+			group("CN=Devs,ou=g,dc=x", "Devs")
+		case base == "ou=g,dc=x" && f == "(cn=twins)":
+			group("cn=twins,ou=a,ou=g,dc=x", "twins")
+			group("cn=twins,ou=b,ou=g,dc=x", "twins")
+		}
 		if strings.EqualFold(m.Filter, "(uid=alice)") {
 			_ = w.Write(r.NewSearchResponseEntry("uid=alice,dc=x", gldap.WithAttributes(map[string][]string{
 				"uid": {"Alice"}, "cn": {"Alice A."}, "mail": {"alice@example.test"}})))
@@ -108,8 +123,11 @@ func TestLDAP(t *testing.T) {
 	ctx := context.Background()
 
 	id, err := l.Authenticate(ctx, "ALICE", "wonderland")
-	if err != nil || id != (Identity{"alice", "Alice A.", "alice@example.test"}) {
+	if err != nil || id.Username != "alice" || id.DisplayName != "Alice A." || id.Email != "alice@example.test" || id.Groups == nil || len(id.Groups) != 0 {
 		t.Fatalf("got %+v, %v", id, err)
+	}
+	if _, err := l.Group(ctx, "devs"); !errors.Is(err, ErrGroupsOff) {
+		t.Errorf("groups without a base DN: %v", err)
 	}
 	for name, c := range map[string][2]string{
 		"wrong password": {"alice", "nope"},
@@ -137,6 +155,47 @@ func TestLDAP(t *testing.T) {
 	}
 	if _, err := untrusted.Authenticate(ctx, "alice", "wonderland"); err == nil || errors.Is(err, ErrBadCredentials) {
 		t.Errorf("untrusted certificate: got %v", err)
+	}
+}
+
+func TestLDAPGroups(t *testing.T) {
+	cfg, filters := startLDAP(t)
+	cfg.GroupBaseDN, cfg.GroupFilter, cfg.MemberFilter, cfg.GroupNameAttr = "ou=g,dc=x", "(cn=%s)", "(member=%s)", "cn"
+	l, err := NewLDAP(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	// Groups are matched on their DN, whatever case the server uses.
+	for _, get := range []func() (Identity, error){
+		func() (Identity, error) { return l.Authenticate(ctx, "alice", "wonderland") },
+		func() (Identity, error) { return l.Lookup(ctx, "alice") },
+	} {
+		if id, err := get(); err != nil || strings.Join(id.Groups, ";") != "cn=devs,ou=g,dc=x;cn=ops,ou=g,dc=x" {
+			t.Errorf("%+v %v", id, err)
+		}
+	}
+	if g, err := l.Group(ctx, " Devs "); err != nil || g != (Group{DN: "cn=devs,ou=g,dc=x", Name: "Devs"}) {
+		t.Errorf("%+v %v", g, err)
+	}
+	for name, want := range map[string]error{"nobody": ErrUnknownGroup, "twins": ErrAmbiguousGroup, "*": ErrUnknownGroup, "devs)(cn=*": ErrUnknownGroup} {
+		if _, err := l.Group(ctx, name); !errors.Is(err, want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, f := range *filters {
+		if strings.Contains(f, "(cn=*") {
+			t.Errorf("filter was not escaped: %s", f)
+		}
+	}
+	// Without its groups, nobody is let in: a partial list would take away access unnoticed.
+	cfg.GroupBaseDN = "ou=fail,dc=x"
+	broken, err := NewLDAP(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := broken.Authenticate(ctx, "alice", "wonderland"); err == nil || errors.Is(err, ErrBadCredentials) {
+		t.Errorf("failed group search: %v", err)
 	}
 }
 

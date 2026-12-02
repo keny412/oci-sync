@@ -188,6 +188,23 @@ func (q *Queries) DisableUser(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const grantPlatformGroupRole = `-- name: GrantPlatformGroupRole :execrows
+INSERT INTO platform_group_roles (group_id, role) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type GrantPlatformGroupRoleParams struct {
+	GroupID uuid.UUID
+	Role    string
+}
+
+func (q *Queries) GrantPlatformGroupRole(ctx context.Context, arg GrantPlatformGroupRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, grantPlatformGroupRole, arg.GroupID, arg.Role)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const grantPlatformRole = `-- name: GrantPlatformRole :execrows
 INSERT INTO platform_roles (user_id, role) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
@@ -203,6 +220,22 @@ func (q *Queries) GrantPlatformRole(ctx context.Context, arg GrantPlatformRolePa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const groupMemberRole = `-- name: GroupMemberRole :one
+SELECT role FROM project_group_members WHERE project_id = $1 AND group_id = $2
+`
+
+type GroupMemberRoleParams struct {
+	ProjectID uuid.UUID
+	GroupID   uuid.UUID
+}
+
+func (q *Queries) GroupMemberRole(ctx context.Context, arg GroupMemberRoleParams) (string, error) {
+	row := q.db.QueryRow(ctx, groupMemberRole, arg.ProjectID, arg.GroupID)
+	var role string
+	err := row.Scan(&role)
+	return role, err
 }
 
 const insertAudit = `-- name: InsertAudit :exec
@@ -344,6 +377,43 @@ func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLo
 	return items, nil
 }
 
+const listGroupMembers = `-- name: ListGroupMembers :many
+SELECT g.id AS group_id, g.name, g.dn, m.role
+FROM project_group_members m JOIN directory_groups g ON g.id = m.group_id WHERE m.project_id = $1 ORDER BY lower(g.name)
+`
+
+type ListGroupMembersRow struct {
+	GroupID uuid.UUID
+	Name    string
+	Dn      string
+	Role    string
+}
+
+func (q *Queries) ListGroupMembers(ctx context.Context, projectID uuid.UUID) ([]ListGroupMembersRow, error) {
+	rows, err := q.db.Query(ctx, listGroupMembers, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGroupMembersRow{}
+	for rows.Next() {
+		var i ListGroupMembersRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.Name,
+			&i.Dn,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMembers = `-- name: ListMembers :many
 SELECT m.role, u.id AS user_id, u.username, u.display_name
 FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = $1 ORDER BY u.username
@@ -370,6 +440,43 @@ func (q *Queries) ListMembers(ctx context.Context, projectID uuid.UUID) ([]ListM
 			&i.UserID,
 			&i.Username,
 			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlatformGroupRoles = `-- name: ListPlatformGroupRoles :many
+SELECT g.id AS group_id, g.name, g.dn, r.role
+FROM platform_group_roles r JOIN directory_groups g ON g.id = r.group_id ORDER BY r.role, lower(g.name)
+`
+
+type ListPlatformGroupRolesRow struct {
+	GroupID uuid.UUID
+	Name    string
+	Dn      string
+	Role    string
+}
+
+func (q *Queries) ListPlatformGroupRoles(ctx context.Context) ([]ListPlatformGroupRolesRow, error) {
+	rows, err := q.db.Query(ctx, listPlatformGroupRoles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlatformGroupRolesRow{}
+	for rows.Next() {
+		var i ListPlatformGroupRolesRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.Name,
+			&i.Dn,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}
@@ -565,8 +672,13 @@ func (q *Queries) MemberRole(ctx context.Context, arg MemberRoleParams) (string,
 }
 
 const membershipsOf = `-- name: MembershipsOf :many
-SELECT m.project_id, m.role, p.owners_only_rules
-FROM project_members m JOIN projects p ON p.id = m.project_id WHERE m.user_id = $1
+SELECT DISTINCT ON (x.project_id) x.project_id, x.role::text AS role, p.owners_only_rules
+FROM (SELECT m.project_id, m.role FROM project_members m WHERE m.user_id = $1
+      UNION ALL
+      SELECT gm.project_id, gm.role FROM project_group_members gm JOIN directory_groups g ON g.id = gm.group_id
+          JOIN users u ON g.dn = ANY(u.group_dns) WHERE u.id = $1) x
+JOIN projects p ON p.id = x.project_id
+ORDER BY x.project_id, array_position(ARRAY['owner', 'developer', 'read_only'], x.role)
 `
 
 type MembershipsOfRow struct {
@@ -575,6 +687,7 @@ type MembershipsOfRow struct {
 	OwnersOnlyRules bool
 }
 
+// The highest role per project, held directly or through a directory group.
 func (q *Queries) MembershipsOf(ctx context.Context, userID uuid.UUID) ([]MembershipsOfRow, error) {
 	rows, err := q.db.Query(ctx, membershipsOf, userID)
 	if err != nil {
@@ -596,9 +709,13 @@ func (q *Queries) MembershipsOf(ctx context.Context, userID uuid.UUID) ([]Member
 }
 
 const platformRolesOf = `-- name: PlatformRolesOf :many
-SELECT role FROM platform_roles WHERE user_id = $1
+SELECT role FROM platform_roles WHERE platform_roles.user_id = $1
+UNION
+SELECT r.role FROM platform_group_roles r JOIN directory_groups g ON g.id = r.group_id
+    JOIN users u ON g.dn = ANY(u.group_dns) WHERE u.id = $1
 `
 
+// Roles held directly or through a directory group.
 func (q *Queries) PlatformRolesOf(ctx context.Context, userID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, platformRolesOf, userID)
 	if err != nil {
@@ -641,6 +758,22 @@ func (q *Queries) ProjectByID(ctx context.Context, id uuid.UUID) (Project, error
 	return i, err
 }
 
+const putGroupMember = `-- name: PutGroupMember :exec
+INSERT INTO project_group_members (project_id, group_id, role) VALUES ($1, $2, $3)
+ON CONFLICT (project_id, group_id) DO UPDATE SET role = excluded.role
+`
+
+type PutGroupMemberParams struct {
+	ProjectID uuid.UUID
+	GroupID   uuid.UUID
+	Role      string
+}
+
+func (q *Queries) PutGroupMember(ctx context.Context, arg PutGroupMemberParams) error {
+	_, err := q.db.Exec(ctx, putGroupMember, arg.ProjectID, arg.GroupID, arg.Role)
+	return err
+}
+
 const putMember = `-- name: PutMember :exec
 INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, $3)
 ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role
@@ -671,6 +804,37 @@ func (q *Queries) RecordLoginFailure(ctx context.Context, arg RecordLoginFailure
 	return err
 }
 
+const removeGroupMember = `-- name: RemoveGroupMember :many
+DELETE FROM project_group_members m USING directory_groups g
+WHERE g.id = m.group_id AND m.project_id = $1 AND lower(g.name) = lower($2)
+RETURNING m.role
+`
+
+type RemoveGroupMemberParams struct {
+	ProjectID uuid.UUID
+	Name      string
+}
+
+func (q *Queries) RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, removeGroupMember, arg.ProjectID, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+		items = append(items, role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeMember = `-- name: RemoveMember :exec
 DELETE FROM project_members WHERE project_id = $1 AND user_id = $2
 `
@@ -683,6 +847,24 @@ type RemoveMemberParams struct {
 func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) error {
 	_, err := q.db.Exec(ctx, removeMember, arg.ProjectID, arg.UserID)
 	return err
+}
+
+const revokePlatformGroupRole = `-- name: RevokePlatformGroupRole :execrows
+DELETE FROM platform_group_roles r USING directory_groups g
+WHERE g.id = r.group_id AND lower(g.name) = lower($1) AND r.role = $2
+`
+
+type RevokePlatformGroupRoleParams struct {
+	Name string
+	Role string
+}
+
+func (q *Queries) RevokePlatformGroupRole(ctx context.Context, arg RevokePlatformGroupRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokePlatformGroupRole, arg.Name, arg.Role)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokePlatformRole = `-- name: RevokePlatformRole :execrows
@@ -859,7 +1041,7 @@ INSERT INTO users (username, source, display_name, password_hash)
 VALUES ($1, 'local', 'Break-glass administrator', $2)
 ON CONFLICT (username) DO UPDATE SET password_hash = excluded.password_hash, disabled = false
 WHERE users.source = 'local'
-RETURNING id, username, source, display_name, email, password_hash, disabled, directory_checked_at, created_at
+RETURNING id, username, source, display_name, email, password_hash, disabled, directory_checked_at, created_at, group_dns
 `
 
 type UpsertBreakGlassParams struct {
@@ -880,27 +1062,52 @@ func (q *Queries) UpsertBreakGlass(ctx context.Context, arg UpsertBreakGlassPara
 		&i.Disabled,
 		&i.DirectoryCheckedAt,
 		&i.CreatedAt,
+		&i.GroupDns,
 	)
 	return i, err
 }
 
+const upsertDirectoryGroup = `-- name: UpsertDirectoryGroup :one
+INSERT INTO directory_groups (dn, name) VALUES ($1, $2)
+ON CONFLICT (dn) DO UPDATE SET name = excluded.name
+RETURNING id, dn, name
+`
+
+type UpsertDirectoryGroupParams struct {
+	Dn   string
+	Name string
+}
+
+func (q *Queries) UpsertDirectoryGroup(ctx context.Context, arg UpsertDirectoryGroupParams) (DirectoryGroup, error) {
+	row := q.db.QueryRow(ctx, upsertDirectoryGroup, arg.Dn, arg.Name)
+	var i DirectoryGroup
+	err := row.Scan(&i.ID, &i.Dn, &i.Name)
+	return i, err
+}
+
 const upsertLDAPUser = `-- name: UpsertLDAPUser :one
-INSERT INTO users (username, source, display_name, email, directory_checked_at)
-VALUES ($1, 'ldap', $2, $3, now())
+INSERT INTO users (username, source, display_name, email, group_dns, directory_checked_at)
+VALUES ($1, 'ldap', $2, $3, $4::text[], now())
 ON CONFLICT (username) DO UPDATE SET display_name = excluded.display_name,
-    email = excluded.email, directory_checked_at = now(), disabled = false
+    email = excluded.email, group_dns = excluded.group_dns, directory_checked_at = now(), disabled = false
 WHERE users.source = 'ldap'
-RETURNING id, username, source, display_name, email, password_hash, disabled, directory_checked_at, created_at
+RETURNING id, username, source, display_name, email, password_hash, disabled, directory_checked_at, created_at, group_dns
 `
 
 type UpsertLDAPUserParams struct {
 	Username    string
 	DisplayName string
 	Email       string
+	GroupDns    []string
 }
 
 func (q *Queries) UpsertLDAPUser(ctx context.Context, arg UpsertLDAPUserParams) (User, error) {
-	row := q.db.QueryRow(ctx, upsertLDAPUser, arg.Username, arg.DisplayName, arg.Email)
+	row := q.db.QueryRow(ctx, upsertLDAPUser,
+		arg.Username,
+		arg.DisplayName,
+		arg.Email,
+		arg.GroupDns,
+	)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -912,6 +1119,7 @@ func (q *Queries) UpsertLDAPUser(ctx context.Context, arg UpsertLDAPUserParams) 
 		&i.Disabled,
 		&i.DirectoryCheckedAt,
 		&i.CreatedAt,
+		&i.GroupDns,
 	)
 	return i, err
 }
@@ -930,7 +1138,7 @@ func (q *Queries) UseToken(ctx context.Context, tokenHash []byte) (uuid.UUID, er
 }
 
 const userByID = `-- name: UserByID :one
-SELECT id, username, source, display_name, email, password_hash, disabled, directory_checked_at, created_at FROM users WHERE id = $1
+SELECT id, username, source, display_name, email, password_hash, disabled, directory_checked_at, created_at, group_dns FROM users WHERE id = $1
 `
 
 func (q *Queries) UserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -946,12 +1154,13 @@ func (q *Queries) UserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Disabled,
 		&i.DirectoryCheckedAt,
 		&i.CreatedAt,
+		&i.GroupDns,
 	)
 	return i, err
 }
 
 const userByUsername = `-- name: UserByUsername :one
-SELECT id, username, source, display_name, email, password_hash, disabled, directory_checked_at, created_at FROM users WHERE username = $1
+SELECT id, username, source, display_name, email, password_hash, disabled, directory_checked_at, created_at, group_dns FROM users WHERE username = $1
 `
 
 func (q *Queries) UserByUsername(ctx context.Context, username string) (User, error) {
@@ -967,6 +1176,7 @@ func (q *Queries) UserByUsername(ctx context.Context, username string) (User, er
 		&i.Disabled,
 		&i.DirectoryCheckedAt,
 		&i.CreatedAt,
+		&i.GroupDns,
 	)
 	return i, err
 }

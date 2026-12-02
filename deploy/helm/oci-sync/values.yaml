@@ -45,6 +45,13 @@ ldap:
   usernameAttr: uid
   displayNameAttr: cn
   emailAttr: mail
+  # Groups are off without a base DN. Active Directory: groupFilter
+  # "(&(objectClass=group)(cn=%s))", memberFilter, with nested groups,
+  # "(&(objectClass=group)(member:1.2.840.113556.1.4.1941:=%s))".
+  groupBaseDN: ""
+  groupFilter: "(&(objectClass=groupOfNames)(cn=%s))"
+  memberFilter: "(&(objectClass=groupOfNames)(member=%s))"
+  groupNameAttr: cn
 
 api:
   replicas: 2

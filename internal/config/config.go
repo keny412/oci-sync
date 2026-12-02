@@ -17,6 +17,9 @@ type LDAP struct {
 	URL, CAFile, BindDN, BindPassword, BaseDN, UserFilter string
 	UsernameAttr, DisplayNameAttr, EmailAttr              string
 	Timeout                                               time.Duration
+	// Groups are off without a base DN. GroupFilter finds a group by its
+	// name, MemberFilter the groups whose member a user's DN is.
+	GroupBaseDN, GroupFilter, MemberFilter, GroupNameAttr string
 }
 
 type Config struct {
@@ -245,12 +248,21 @@ func Load(role string) (*Config, error) {
 			DisplayNameAttr: g("LDAP_DISPLAY_NAME_ATTR", "cn"),
 			EmailAttr:       g("LDAP_EMAIL_ATTR", "mail"),
 			Timeout:         5 * time.Second,
+			GroupBaseDN:     g("LDAP_GROUP_BASE_DN", ""),
+			GroupFilter:     g("LDAP_GROUP_FILTER", "(&(objectClass=groupOfNames)(cn=%s))"),
+			MemberFilter:    g("LDAP_MEMBER_FILTER", "(&(objectClass=groupOfNames)(member=%s))"),
+			GroupNameAttr:   g("LDAP_GROUP_NAME_ATTR", "cn"),
 		}
 		if l.BindDN == "" || l.BindPassword == "" || l.BaseDN == "" {
 			errs = append(errs, errors.New("OCISYNC_LDAP_BIND_DN, _BIND_PASSWORD and _BASE_DN are required with OCISYNC_LDAP_URL"))
 		}
 		if strings.Count(l.UserFilter, "%s") != 1 {
 			errs = append(errs, errors.New("OCISYNC_LDAP_USER_FILTER must contain %s exactly once"))
+		}
+		for _, f := range [][2]string{{"GROUP_FILTER", l.GroupFilter}, {"MEMBER_FILTER", l.MemberFilter}} {
+			if l.GroupBaseDN != "" && strings.Count(f[1], "%s") != 1 {
+				errs = append(errs, fmt.Errorf("OCISYNC_LDAP_%s must contain %%s exactly once", f[0]))
+			}
 		}
 		c.LDAP = l
 	}

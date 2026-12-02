@@ -199,7 +199,7 @@ func (s *Service) recheck(ctx context.Context, u gen.User) error {
 		s.mu.Lock()
 		delete(s.retry, u.ID)
 		s.mu.Unlock()
-		_, err = s.store.UpsertLDAPUser(ctx, gen.UpsertLDAPUserParams{Username: id.Username, DisplayName: id.DisplayName, Email: id.Email})
+		_, err = s.store.UpsertLDAPUser(ctx, upsert(id))
 		return err
 	case err == nil || errors.Is(err, ErrUnknownUser):
 		err := audit.Change(audit.System(ctx), s.store, func(q *gen.Queries) (*audit.Entry, error) {
@@ -251,9 +251,27 @@ func (s *Service) principal(ctx context.Context, u gen.User, method string) (*au
 	return p, nil
 }
 
+// upsert is the local record of a directory user, groups included.
+func upsert(id Identity) gen.UpsertLDAPUserParams {
+	groups := id.Groups
+	if groups == nil {
+		groups = []string{}
+	}
+	return gen.UpsertLDAPUserParams{Username: id.Username, DisplayName: id.DisplayName, Email: id.Email, GroupDns: groups}
+}
+
+// FindGroup returns a directory group that may be given a role, as recorded here.
+func (s *Service) FindGroup(ctx context.Context, name string) (gen.DirectoryGroup, error) {
+	g, err := s.dir.Group(ctx, name)
+	if err != nil {
+		return gen.DirectoryGroup{}, err
+	}
+	return s.store.UpsertDirectoryGroup(ctx, gen.UpsertDirectoryGroupParams{Dn: g.DN, Name: g.Name})
+}
+
 // provision creates or refreshes the local record of a directory user.
 func (s *Service) provision(ctx context.Context, id Identity) (gen.User, error) {
-	up := gen.UpsertLDAPUserParams{Username: id.Username, DisplayName: id.DisplayName, Email: id.Email}
+	up := upsert(id)
 	if _, err := s.store.UserByUsername(ctx, id.Username); err == nil {
 		u, err := s.store.UpsertLDAPUser(ctx, up)
 		if db.IsNotFound(err) { // the name belongs to the local account
