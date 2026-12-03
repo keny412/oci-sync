@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useState } from 'react'
 import { chosen, maxBulk } from '@/lib/bulk'
 import { plural } from '@/lib/format'

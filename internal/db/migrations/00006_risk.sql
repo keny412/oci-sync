@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
 -- +goose Up
 ALTER TABLE platform_settings ADD COLUMN policy jsonb;
 ALTER TABLE projects ADD COLUMN policy jsonb;

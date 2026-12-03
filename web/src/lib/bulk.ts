@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import type { S } from './api'
 
 /** The server's limit for one bulk validation, and ours for one bulk assessment. */

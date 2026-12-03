@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package dbtest gives each test its own migrated PostgreSQL database.
 package dbtest
 

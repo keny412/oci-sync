@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package cache keeps pulled layers for a while, so they are not pulled again.
 // It is bounded by a quota and a retention, and is never served as a registry.
 package cache

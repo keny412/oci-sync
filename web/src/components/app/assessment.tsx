@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useState } from 'react'
 import { Actions } from '@/components/ui/overlay'
 import { Button } from '@/components/ui/button'

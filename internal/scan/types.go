@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package scan finds vulnerabilities in images. The scanners run in a child
 // process without credentials, because they parse hostile input. A scan is
 // complete only if every step proves it covered what it should: the libraries

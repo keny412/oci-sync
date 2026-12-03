@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Inbox, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'

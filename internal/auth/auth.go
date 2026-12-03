@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package auth answers "who is calling": sessions, API tokens, LDAP and the
 // single local break-glass account.
 package auth

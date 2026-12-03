@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package egress is the only way OCI Sync talks to upstream hosts. Every client
 // is HTTPS-only, refuses internal addresses, caps what it reads, sends
 // credentials only where they belong, and records the hosts it contacted.

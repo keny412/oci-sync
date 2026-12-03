@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package maven fetches POMs for the scan child. syft treats every status but
 // 404 as success, so a rate limit would silently cut the dependency tree short.
 // This proxy sits in between, and reports every request that did not work.

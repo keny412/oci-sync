@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package vulndb mirrors vulnerability data. The mirror job fetches each feed,
 // proves it is usable, and stores it in the internal registry. Scanners read
 // only from there, and only the exact version that was validated.

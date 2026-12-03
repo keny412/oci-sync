@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { ArrowDownToLine, ChevronRight, Database, PenLine, ScanSearch, ShieldCheck } from 'lucide-react'
 import { Fragment } from 'react'
 import { Badge } from '@/components/ui/surface'

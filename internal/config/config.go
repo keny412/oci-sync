@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package config reads settings from the environment. Any variable NAME can
 // instead be given as NAME_FILE, so secrets can stay in mounted files.
 package config

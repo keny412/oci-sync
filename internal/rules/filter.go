@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package rules decides which tags a sync rule selects. It is pure: the same
 // input always gives the same answer, so the preview shows what a run will do.
 package rules

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Every page, for every kind of user that has it, on a desktop and on a phone,
 // in light and dark: accessible, without sideways scrolling, errors or policy
 // violations, and without a single request to another server.

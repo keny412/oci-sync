@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package audit records who changed what. Change is the only way handlers
 // write, so a change and its audit row commit or roll back together.
 package audit

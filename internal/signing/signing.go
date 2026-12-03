@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package signing signs with Notation. The private key never leaves its key
 // service: only digests are sent there. Only the builder signs.
 package signing

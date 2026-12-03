@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { addMonths, ago, bytes, daysUntil, lines, shortDigest, utc } from './format'

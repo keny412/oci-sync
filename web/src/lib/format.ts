@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 export function bytes(n: number): string {
   const u = ['B', 'KB', 'MB', 'GB', 'TB']
   let i = 0

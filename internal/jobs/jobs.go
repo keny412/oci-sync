@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package jobs defines the background work. The API only inserts jobs; the
 // builder runs them, because only it may reach upstream and decrypt secrets.
 package jobs

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, MinusCircle, Pencil, Plus, Server, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'

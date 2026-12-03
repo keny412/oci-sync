@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package trust verifies upstream signatures. It works on bytes already fetched
 // and makes no network request: no TUF updates, no transparency log lookups, no
 // OCSP. Everything it trusts comes from the policy.

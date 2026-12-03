@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package authz is the role matrix. It is pure: no I/O, and deny by default.
 package authz
 

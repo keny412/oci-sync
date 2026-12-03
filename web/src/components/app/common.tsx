@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { AlertTriangle, Ban, Check, CheckCircle2, Clock, Copy, Flame, HelpCircle, Loader2, ShieldAlert, ShieldX, XCircle } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'

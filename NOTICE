@@ -1,0 +1,8 @@
+OCI Sync
+Copyright 2026 The OCI Sync Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes a modified copy of github.com/gobwas/glob v1.1.0,
+Copyright (c) 2016 Sergey Kamardin, licensed under the MIT License.
+It is in third_party/glob; its license is in third_party/glob/LICENSE.

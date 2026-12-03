@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
 -- +goose Up
 -- One row, so the platform window always exists.
 CREATE TABLE platform_settings (

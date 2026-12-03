@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Rejects a pull request if any of its commits lacks a Signed-off-by line
+# (Developer Certificate of Origin, see CONTRIBUTING.md).
+name: DCO
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  sign-off:
+    name: Signed-off-by
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every commit for a Signed-off-by line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          # The API lists at most 250 commits per pull request.
+          missing=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '
+            .[]
+            | select(.commit.message | test("(?m)^Signed-off-by: .+ <[^<>]+@[^<>]+>$") | not)
+            | "\(.sha[0:12]) \(.commit.message | split("\n")[0])"')
+          if [ -n "$missing" ]; then
+            echo "::error::Some commits have no Signed-off-by line. Sign them off with 'git rebase --signoff' (see CONTRIBUTING.md):"
+            printf '%s\n' "$missing"
+            exit 1
+          fi
+          echo "Every commit is signed off."

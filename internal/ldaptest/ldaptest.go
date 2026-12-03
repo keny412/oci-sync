@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package ldaptest starts a real LDAP server, GLAuth, for tests.
 package ldaptest
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package api embeds the OpenAPI spec, the source of truth for the server.
 package api
 

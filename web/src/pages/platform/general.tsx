@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Plus, ScrollText, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'

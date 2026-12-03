@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package zottest starts a real Zot registry for tests.
 package zottest
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package policy holds the limits of risk acceptance. The platform sets them,
 // and a project may only make them stricter. It is pure.
 package policy

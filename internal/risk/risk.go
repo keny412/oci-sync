@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package risk holds the rules of risk acceptance: what may be requested, who
 // may decide, and what an entry covers. It is pure.
 package risk

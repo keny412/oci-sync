@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //go:build cgo
 
 // Command oci-sync-p11 signs digests with a PKCS#11 HSM for the builder, over a
