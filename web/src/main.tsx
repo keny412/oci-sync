@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import './index.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { setNonce } from 'get-nonce'

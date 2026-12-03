@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
 -- +goose Up
 -- pushed: in the internal registry. untrusted: a required upstream signature is
 -- missing or wrong. 'passed' and 'unsupported' remain for older runs.

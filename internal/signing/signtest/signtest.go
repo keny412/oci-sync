@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package signtest makes certificates, and runs a real OpenBao, for tests.
 package signtest
 

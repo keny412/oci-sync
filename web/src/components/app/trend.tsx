@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useCallback, useId, useState } from 'react'
 import { Table, Td, Th } from '@/components/ui/surface'
 import { Button } from '@/components/ui/button'

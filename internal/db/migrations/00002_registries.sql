@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
 -- +goose Up
 CREATE TABLE secrets (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),

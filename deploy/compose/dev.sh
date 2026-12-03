@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
 # Local development: ./dev.sh up | down | destroy
 set -eu
 cd "$(dirname "$0")"

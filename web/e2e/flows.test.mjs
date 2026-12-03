@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // What people do, through the real interface, API, builder and scanners.
 import assert from 'node:assert/strict'
 import { env, open, P, scene, settled } from './kit.mjs'

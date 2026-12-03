@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package pipeline takes one selected tag through pull, scan, gate, signing and
 // push. What does not pass the gate is deleted from the cache.
 package pipeline

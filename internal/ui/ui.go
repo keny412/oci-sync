@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package ui serves the web interface, which is built into the binary. It loads
 // nothing from anywhere else, and the browser is told to enforce that.
 package ui

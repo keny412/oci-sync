@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
 -- +goose Up
 ALTER TABLE platform_settings
     ADD COLUMN cache_quota_gb integer NOT NULL DEFAULT 500 CHECK (cache_quota_gb BETWEEN 1 AND 1000000),

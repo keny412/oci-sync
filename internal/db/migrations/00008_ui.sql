@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
 -- +goose Up
 -- What the builder connects to: as it was configured, and as it was seen. The
 -- API cannot know, because only the builder has that configuration.

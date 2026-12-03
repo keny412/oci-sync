@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package schedule validates cron expressions and proposes spread-out ones. All
 // times are UTC. It is pure.
 package schedule

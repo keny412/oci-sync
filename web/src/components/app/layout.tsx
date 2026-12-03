@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useQueryClient } from '@tanstack/react-query'
 import { Boxes, Check, ChevronsUpDown, ClipboardCheck, Cog, FileCode2, History, KeyRound, LayoutDashboard, LayoutGrid, LogOut, Menu as MenuIcon, Monitor, Moon, Search, Settings2, ShieldCheck, Sun, Workflow } from 'lucide-react'
 import { type ReactNode, useState } from 'react'

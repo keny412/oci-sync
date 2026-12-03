@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package notify sends project notifications by email and webhook. Only the
 // builder sends: it alone may reach the network and decrypt webhook URLs.
 package notify

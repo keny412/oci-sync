@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command oci-sync is the single binary behind every OCI Sync role.
 package main
 

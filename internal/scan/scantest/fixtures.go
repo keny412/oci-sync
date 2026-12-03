@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package scantest builds images and vulnerability databases for tests, from
 // nothing: no network, no real images.
 package scantest

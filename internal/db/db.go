@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package db owns the connection pool, transactions and migrations.
 package db
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { Check, Field, Input } from '@/components/ui/form'
 import type { S } from '@/lib/api'
 import { Matrix } from './assessment'

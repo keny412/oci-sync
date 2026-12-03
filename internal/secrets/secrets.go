@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package secrets encrypts registry credentials. The API process holds only an
 // Encrypter; only the builder can decrypt.
 package secrets

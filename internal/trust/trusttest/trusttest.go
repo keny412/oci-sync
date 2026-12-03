@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package trusttest is a small Sigstore: a certificate authority that embeds
 // proofs of certificate transparency, and a transparency log.
 package trusttest

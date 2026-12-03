@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package registry talks to upstream registries and Helm repositories: testing
 // connections, listing tags, and respecting limits.
 package registry

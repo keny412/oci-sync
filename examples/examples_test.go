@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package examples tests that every example is accepted as it is.
 package examples
 

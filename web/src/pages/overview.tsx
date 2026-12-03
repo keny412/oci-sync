@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useQueries } from '@tanstack/react-query'
 import { FolderKanban, TrendingUp } from 'lucide-react'
 import { useState } from 'react'

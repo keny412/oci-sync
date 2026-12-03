@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package target writes to the internal registry, the only place images are
 // stored. It never deletes anything there.
 package target

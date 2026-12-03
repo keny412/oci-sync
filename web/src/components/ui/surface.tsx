@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { cva, type VariantProps } from 'class-variance-authority'
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'

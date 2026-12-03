@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
 -- +goose Up
 -- The directory groups a user was in when the directory was last asked:
 -- at sign-in, when given a role, and at the hourly re-check.

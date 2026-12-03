@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { CalendarClock, Database, History } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import AxeBuilder from '@axe-core/playwright'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'

@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
 -- +goose Up
 -- Both loosen the gate, so both are off.
 ALTER TABLE platform_settings

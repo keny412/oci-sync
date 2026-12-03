@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package gate decides whether an image may be pushed. It is pure, and the
 // decision that must not be wrong: anything unproven blocks.
 package gate

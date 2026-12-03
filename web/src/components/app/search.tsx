@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, FolderKanban, Server, ShieldAlert, ShieldCheck, Workflow } from 'lucide-react'
 import { useEffect, useState } from 'react'

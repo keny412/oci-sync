@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
 import { Boxes, ChevronDown, ChevronRight, Download, FileSearch } from 'lucide-react'
 import { Fragment, useId, useMemo, useState } from 'react'

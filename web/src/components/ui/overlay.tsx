@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { X } from 'lucide-react'
 import { Dialog as D, DropdownMenu as M, Tabs as T, Toast as To, VisuallyHidden } from 'radix-ui'
 import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from 'react'
