@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Builds the image and scans it with Trivy. Fails on a critical or high
+# vulnerability that has a fix, unless security/oci-sync.openvex.json says it
+# is not exploitable. Results go to the Security tab.
+name: Image scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_VERSION: v0.77.0
+  VEX: security/oci-sync.openvex.json
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --target oci-sync -t oci-sync:scan .
+
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+
+      - name: Report every finding as SARIF
+        run: trivy image --vex "$VEX" --format sarif -o trivy.sarif oci-sync:scan
+
+      # A pull request from a fork gets a read-only token, so it cannot upload.
+      - name: Upload to the Security tab
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-image
+
+      - name: Fail on fixable critical or high vulnerabilities
+        run: |
+          trivy image --vex "$VEX" --severity CRITICAL,HIGH --ignore-unfixed \
+            --exit-code 1 --format table oci-sync:scan

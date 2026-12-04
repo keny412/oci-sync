@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Publishes a vX.Y.Z tag, with nothing but the workflow's own GITHUB_TOKEN:
+#   ghcr.io/<owner>/oci-sync:X.Y.Z            multi-arch image (amd64, arm64)
+#   oci://ghcr.io/<owner>/charts/oci-sync     Helm chart X.Y.Z
+# The image is pushed by digest first, scanned, and only tagged once the scan
+# passes. SLSA provenance, the CycloneDX SBOM and the vulnerability report are
+# attached to it as signed OCI referrers (keyless, Sigstore).
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TRIVY_VERSION: v0.77.0
+  VEX: security/oci-sync.openvex.json
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # GitHub Release
+      packages: write # image and chart on ghcr.io
+      id-token: write # keyless signing of the attestations
+      attestations: write
+      artifact-metadata: write
+      security-events: write # SARIF
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Name the release
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not a vX.Y.Z tag"; exit 1
+          fi
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            echo "VERSION=${GITHUB_REF_NAME#v}"
+            echo "IMAGE=ghcr.io/$owner/oci-sync"
+            echo "CHARTS=oci://ghcr.io/$owner/charts"
+            # Same commit, same image: every timestamp comes from the commit.
+            echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)"
+          } >> "$GITHUB_ENV"
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Untagged until the scan passes. BuildKit's own provenance and SBOM are
+      # off: they would make the digest differ between builds.
+      - name: Build and push the image by digest
+        run: |
+          docker buildx build . --target oci-sync \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg SOURCE_DATE_EPOCH \
+            --provenance=false --sbom=false \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true" \
+            --metadata-file build.json
+          echo "DIGEST=$(jq -r '."containerimage.digest"' build.json)" >> "$GITHUB_ENV"
+
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+
+      - name: Fail on fixable critical or high vulnerabilities
+        run: |
+          for arch in amd64 arm64; do
+            trivy image --platform "linux/$arch" --vex "$VEX" --severity CRITICAL,HIGH \
+              --ignore-unfixed --exit-code 1 --format table "$IMAGE@$DIGEST"
+          done
+
+      # The SBOM and the report describe linux/amd64. Both architectures hold
+      # the same binary, built from the same modules, on the same base image.
+      - name: Write the SBOM and the vulnerability report
+        run: |
+          mkdir dist
+          ref="$IMAGE@$DIGEST"
+          trivy image --platform linux/amd64 --format cyclonedx -o "dist/oci-sync-$VERSION.cdx.json" "$ref"
+          trivy image --platform linux/amd64 --vex "$VEX" --format json -o "dist/oci-sync-$VERSION.trivy.json" "$ref"
+          trivy image --platform linux/amd64 --vex "$VEX" --format cosign-vuln -o vuln.json "$ref"
+          trivy image --platform linux/amd64 --vex "$VEX" --format sarif -o trivy.sarif "$ref"
+          cp "$VEX" "dist/oci-sync-$VERSION.openvex.json"
+
+      - name: Upload to the Security tab
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-release
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          sbom-path: dist/oci-sync-${{ env.VERSION }}.cdx.json
+          push-to-registry: true
+
+      - name: Attest the vulnerability report
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          predicate-type: https://cosign.sigstore.dev/attestation/vuln/v1
+          predicate-path: vuln.json
+          push-to-registry: true
+
+      - name: Tag the image
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE@$DIGEST"
+          tagged=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          if [ "$tagged" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:$VERSION is $tagged, expected $DIGEST"; exit 1
+          fi
+
+      # The published chart pulls exactly the image that was scanned and attested.
+      - name: Package and push the chart
+        run: |
+          yq -i '.image.repository = strenv(IMAGE) | .image.digest = strenv(DIGEST)' deploy/helm/oci-sync/values.yaml
+          helm package deploy/helm/oci-sync --version "$VERSION" --app-version "$VERSION" -d dist
+          helm push "dist/oci-sync-$VERSION.tgz" "$CHARTS"
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes \
+            --notes "Image: \`$IMAGE:$VERSION\` (\`$DIGEST\`). Chart: \`$CHARTS/oci-sync --version $VERSION\`." \
+            dist/*

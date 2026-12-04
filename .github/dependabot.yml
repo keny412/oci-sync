@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Weekly updates, one pull request per ecosystem for minor and patch versions.
+# Dependabot signs off its commits, so they pass the DCO check. GitHub Actions
+# and base images are pinned by digest; Dependabot updates the digest and the
+# version comment together.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      go:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule: {interval: weekly}
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly}
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      actions:
+        update-types: [minor, patch]

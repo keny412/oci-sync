@@ -2,7 +2,7 @@
 # Secrets that you create, and are mounted as files.
 
 image:
-  repository: registry.internal/platform/oci-sync
+  repository: ghcr.io/oci-sync/oci-sync
   tag: "" # the chart's appVersion
   digest: "" # sha256:...; preferred over the tag
   pullPolicy: IfNotPresent
