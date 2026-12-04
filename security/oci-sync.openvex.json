@@ -1,0 +1,8 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/oci-sync/oci-sync/security/oci-sync.openvex.json",
+  "author": "The OCI Sync Authors",
+  "timestamp": "2026-12-03T00:00:00Z",
+  "version": 1,
+  "statements": []
+}

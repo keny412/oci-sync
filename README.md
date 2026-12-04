@@ -62,8 +62,10 @@ CREATE ROLE oci_sync LOGIN PASSWORD '...';
 CREATE DATABASE ocisync OWNER oci_sync_owner;
 ```
 
-**2. Image.** `docker build -t registry.internal/platform/oci-sync:0.1.0 .`, push it,
-and use its digest below.
+**2. Image.** Each release publishes `ghcr.io/oci-sync/oci-sync:<version>` (amd64 and
+arm64) and the chart, `oci://ghcr.io/oci-sync/charts/oci-sync`. The packaged chart already
+pins the image's digest. To use your own registry, copy the image there and set its
+repository and digest below. [security/](security/README.md) explains how to verify a release.
 
 **3. Secrets.** Registry credentials are encrypted before they are stored. With the
 default provider, only the builder can decrypt them: the API gets the public half.
@@ -86,7 +88,7 @@ kubectl -n oci-sync create configmap corp-ca --from-file=db.pem --from-file=regi
 [values.yaml](deploy/helm/oci-sync/values.yaml). A typo is an error, not ignored.
 
 ```yaml
-image: {repository: registry.internal/platform/oci-sync, digest: "sha256:..."}
+image: {repository: registry.internal/platform/oci-sync, digest: "sha256:..."} # only for a copy of the image
 registryHost: registry.internal
 proxy: {url: "http://proxy.corp.example:3128"}
 ca: {configMap: corp-ca, registry: registry.pem, ldap: ldap.pem, signVault: vault.pem}
@@ -110,8 +112,10 @@ prometheusRule: {enabled: true}
 ```
 
 ```sh
-helm install oci-sync deploy/helm/oci-sync -n oci-sync -f values.yaml
+helm install oci-sync oci://ghcr.io/oci-sync/charts/oci-sync --version <version> -n oci-sync -f values.yaml
 ```
+
+From a checkout instead: `helm install oci-sync deploy/helm/oci-sync ...`.
 
 Migrations run first, as a job. If the namespace already denies all traffic, let that
 job reach the database: its own policy comes with the rest of the chart.
