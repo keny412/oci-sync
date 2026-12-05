@@ -66,6 +66,8 @@ CREATE DATABASE ocisync OWNER oci_sync_owner;
 arm64) and the chart, `oci://ghcr.io/oci-sync/charts/oci-sync`. The packaged chart already
 pins the image's digest. To use your own registry, copy the image there and set its
 repository and digest below. [security/](security/README.md) explains how to verify a release.
+Every commit on `main` also publishes `ghcr.io/oci-sync/oci-sync:main` and `:sha-<commit>`, to
+try changes before a release. They have no chart, are not rescanned, and are deleted after 30 days.
 
 **3. Secrets.** Registry credentials are encrypted before they are stored. With the
 default provider, only the builder can decrypt them: the API gets the public half.

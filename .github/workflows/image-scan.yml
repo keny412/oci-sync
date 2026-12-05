@@ -3,6 +3,12 @@
 # Builds the image and scans it with Trivy. Fails on a critical or high
 # vulnerability that has a fix, unless security/oci-sync.openvex.json says it
 # is not exploitable. Results go to the Security tab.
+#
+# On main, once the scan passes, it also publishes a development image:
+#   ghcr.io/<owner>/oci-sync:main           the latest commit on main
+#   ghcr.io/<owner>/oci-sync:sha-<commit>   each commit, for 30 days
+# These are not releases: no chart, no GitHub Release, and the daily rescan
+# ignores them.
 name: Image scan
 
 on:
@@ -52,3 +58,132 @@ jobs:
         run: |
           trivy image --vex "$VEX" --severity CRITICAL,HIGH --ignore-unfixed \
             --exit-code 1 --format table oci-sync:scan
+
+  # The scan above covers linux/amd64. Both architectures hold the same binary,
+  # built from the same modules, on the same base image.
+  publish-main:
+    needs: scan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # One at a time, in order, so :main ends on the latest commit.
+    concurrency:
+      group: publish-main
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write # the image on ghcr.io
+      id-token: write # keyless signing of the provenance
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Name the image
+        run: |
+          {
+            echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/oci-sync"
+            echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)"
+          } >> "$GITHUB_ENV"
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Built like a release, so a release of the same commit has the same digest.
+      - name: Build and push
+        run: |
+          docker buildx build . --target oci-sync \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg SOURCE_DATE_EPOCH \
+            --provenance=false --sbom=false \
+            --tag "$IMAGE:main" --tag "$IMAGE:sha-${GITHUB_SHA::7}" \
+            --output type=image,push=true,rewrite-timestamp=true \
+            --metadata-file build.json
+          echo "DIGEST=$(jq -r '."containerimage.digest"' build.json)" >> "$GITHUB_ENV"
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+
+  # Deletes development images older than 30 days: the versions whose every tag
+  # is a sha-<commit> tag, with their platform manifests and attestations.
+  # Releases share the package, so nothing that a kept tag (:main, a release,
+  # a newer commit) still leads to is deleted, whatever its age.
+  prune-main:
+    needs: publish-main
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write # delete package versions
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      OWNER_TYPE: ${{ github.event.repository.owner.type }}
+      KEEP_DAYS: 30
+    steps:
+      - name: Delete expired development images
+        run: |
+          set -o pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="$owner/oci-sync"
+          if [ "$OWNER_TYPE" = Organization ]; then api="/orgs/$owner"; else api="/users/$owner"; fi
+          api="$api/packages/container/oci-sync/versions"
+          gh api --paginate "$api?per_page=100" | jq -s add > versions.json
+          cutoff=$(date -u -d "-$KEEP_DAYS days" +%Y-%m-%dT%H:%M:%SZ)
+          token=$(curl -fsS -u "$GITHUB_ACTOR:$GH_TOKEN" \
+            "https://ghcr.io/token?scope=repository:$repo:pull" | jq -er .token)
+
+          manifest() {
+            curl -fsS -H "Authorization: Bearer $token" \
+              -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
+              "https://ghcr.io/v2/$repo/manifests/$1"
+          }
+          # Attestations are found through the Referrers API where the registry
+          # has it, and through the sha256-<digest> tag where it does not.
+          referrers() {
+            curl -fsS -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.index.v1+json' \
+              "https://ghcr.io/v2/$repo/referrers/$1" 2>/dev/null | jq -r '.manifests[]?.digest' 2>/dev/null || true
+            jq -r --arg t "sha256-${1#sha256:}" '.[] | select(.metadata.container.tags | index($t)) | .name' versions.json
+          }
+          # Every digest reachable from the given ones, parents first.
+          walk() {
+            local -A seen=()
+            local queue=("$@") d m
+            while [ ${#queue[@]} -gt 0 ]; do
+              d=${queue[0]}; queue=("${queue[@]:1}")
+              [ -n "${seen[$d]:-}" ] && continue
+              seen[$d]=1
+              echo "$d"
+              m=$(manifest "$d") || { echo "::error::Cannot read $repo@$d" >&2; return 1; }
+              mapfile -t -O "${#queue[@]}" queue < <(jq -r '.manifests[]?.digest' <<<"$m"; referrers "$d")
+            done
+          }
+
+          mapfile -t expired < <(jq -r --arg c "$cutoff" '.[] | .metadata.container.tags as $t
+            | select(.created_at < $c and ($t | length) > 0 and all($t[]; test("^sha-[0-9a-f]{7,40}$")))
+            | .name' versions.json)
+          if [ ${#expired[@]} -eq 0 ]; then echo "No development image is older than $KEEP_DAYS days"; exit 0; fi
+          # Every other tagged version, except the sha256-<digest> attestation
+          # tags, which are reached from the image they describe.
+          mapfile -t kept < <(jq -r --arg c "$cutoff" '.[] | .metadata.container.tags as $t
+            | select(($t | length) > 0)
+            | select((.created_at < $c and all($t[]; test("^sha-[0-9a-f]{7,40}$"))) | not)
+            | select(all($t[]; test("^sha256-[0-9a-f]{64}$")) | not)
+            | .name' versions.json)
+
+          gone=$(walk "${expired[@]}")
+          keep=$(walk "${kept[@]}")
+          for d in $(grep -vxF -f <(printf '%s\n' "$keep") <<<"$gone"); do
+            id=$(jq -r --arg d "$d" --arg c "$cutoff" '.[] | select(.name == $d and .created_at < $c) | .id' versions.json)
+            [ -n "$id" ] || continue
+            echo "Deleting $repo@$d"
+            gh api -X DELETE "$api/$id" --silent
+          done
